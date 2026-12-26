@@ -1,0 +1,7 @@
+# Prevent accidental commits of local backups, telemetry logs, and recordings
+gt500_full_backup_*.json
+gt500_takehome_*.json
+gt500_scene_*.mp4
+gt500_scene_*.webm
+.DS_Store
+Thumbs.db
