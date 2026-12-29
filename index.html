@@ -6834,30 +6834,135 @@
   const rivalsGroup = new THREE.Group();
   scene.add(rivalsGroup);
 
+  // Shared high-density sculpted GT500 geometries for Rival Cars & Ghost (built once, zero redundant allocation!)
+  let _rivalGeoCache = null;
+  function getRivalGT500Geos() {
+    if (_rivalGeoCache) return _rivalGeoCache;
+    const bodySec = [
+      { z: -2.32, pts: [[0, 0.34], [0.76, 0.36], [0.88, 0.50], [0.86, 0.72], [0.64, 0.80], [0, 0.81]] },
+      { z: -2.04, pts: [[0, 0.24], [0.86, 0.26], [0.98, 0.48], [0.95, 0.76], [0.70, 0.84], [0, 0.85]] },
+      { z: -1.66, pts: [[0, 0.16], [0.74, 0.18], [1.05, 0.60], [1.01, 0.82], [0.72, 0.86], [0, 0.87]] },
+      { z: -1.32, pts: [[0, 0.15], [0.72, 0.18], [1.09, 0.74], [1.03, 0.86], [0.72, 0.88], [0, 0.89]] },
+      { z: -0.92, pts: [[0, 0.15], [0.74, 0.18], [1.05, 0.60], [1.00, 0.82], [0.72, 0.87], [0, 0.88]] },
+      { z: -0.52, pts: [[0, 0.14], [0.88, 0.16], [0.94, 0.40], [0.90, 0.74], [0.68, 0.82], [0, 0.83]] },
+      { z:  0.00, pts: [[0, 0.14], [0.87, 0.15], [0.92, 0.38], [0.88, 0.72], [0.66, 0.79], [0, 0.80]] },
+      { z:  0.56, pts: [[0, 0.14], [0.88, 0.15], [0.95, 0.40], [0.91, 0.72], [0.68, 0.77], [0, 0.76]] },
+      { z:  0.96, pts: [[0, 0.14], [0.72, 0.18], [1.03, 0.56], [0.99, 0.76], [0.68, 0.75], [0, 0.72]] },
+      { z:  1.38, pts: [[0, 0.14], [0.70, 0.18], [1.06, 0.70], [1.00, 0.77], [0.68, 0.72], [0, 0.66]] },
+      { z:  1.76, pts: [[0, 0.14], [0.74, 0.17], [1.02, 0.50], [0.95, 0.65], [0.64, 0.61], [0, 0.56]] },
+      { z:  2.06, pts: [[0, 0.14], [0.84, 0.16], [0.92, 0.34], [0.82, 0.49], [0.56, 0.50], [0, 0.46]] },
+      { z:  2.26, pts: [[0, 0.15], [0.76, 0.16], [0.82, 0.28], [0.70, 0.38], [0.44, 0.39], [0, 0.37]] },
+      { z:  2.36, pts: [[0, 0.16], [0.58, 0.17], [0.64, 0.24], [0.52, 0.31], [0.30, 0.32], [0, 0.31]] }
+    ];
+    const cabinSec = [
+      { z: -1.78, pts: [[0, 0.82], [0.58, 0.83], [0.54, 0.85], [0, 0.86]] },
+      { z: -1.32, pts: [[0, 0.84], [0.68, 0.85], [0.58, 0.96], [0, 1.00]] },
+      { z: -0.78, pts: [[0, 0.83], [0.73, 0.83], [0.60, 1.08], [0, 1.14]] },
+      { z: -0.15, pts: [[0, 0.80], [0.75, 0.80], [0.60, 1.11], [0, 1.16]] },
+      { z:  0.42, pts: [[0, 0.77], [0.74, 0.77], [0.58, 1.04], [0, 1.09]] },
+      { z:  0.98, pts: [[0, 0.72], [0.68, 0.73], [0.54, 0.84], [0, 0.86]] },
+      { z:  1.22, pts: [[0, 0.69], [0.60, 0.70], [0.46, 0.73], [0, 0.74]] }
+    ];
+    const roofSec = [
+      { z: -0.82, pts: [[0, 1.10], [0.54, 1.07], [0.52, 1.10], [0, 1.15]] },
+      { z: -0.18, pts: [[0, 1.13], [0.55, 1.10], [0.53, 1.13], [0, 1.18]] },
+      { z:  0.34, pts: [[0, 1.08], [0.53, 1.05], [0.51, 1.08], [0, 1.12]] }
+    ];
+    const foil = new THREE.Shape();
+    foil.moveTo(0, 0);
+    foil.quadraticCurveTo(0.16, 0.040, 0.42, 0.010);
+    foil.lineTo(0.42, -0.008);
+    foil.quadraticCurveTo(0.18, -0.024, 0, -0.012);
+    foil.closePath();
+    const wingGeo = new THREE.ExtrudeGeometry(foil, { depth: 2.08, steps: 4, bevelEnabled: false, curveSegments: 10 });
+    wingGeo.translate(-0.21, 0, -1.04);
+    wingGeo.rotateY(Math.PI / 2);
+
+    const rimBarrelGeo = new THREE.CylinderGeometry(0.215, 0.215, 0.30, 18, 1, true);
+    rimBarrelGeo.rotateZ(Math.PI / 2);
+    const rimDiscGeo = new THREE.CylinderGeometry(0.205, 0.205, 0.04, 16, 1);
+    rimDiscGeo.rotateZ(Math.PI / 2);
+
+    _rivalGeoCache = {
+      body: buildSymmetricLoft(bodySec, 2, 1),
+      cabin: buildSymmetricLoft(cabinSec, 2, 1),
+      roof: buildSymmetricLoft(roofSec, 2, 1),
+      splitter: new THREE.BoxGeometry(2.04, 0.04, 0.62, 6, 1, 3),
+      skirt: new THREE.BoxGeometry(0.24, 0.05, 1.72, 2, 1, 5),
+      diffuser: new THREE.BoxGeometry(1.76, 0.06, 0.54, 6, 1, 3),
+      louver: new THREE.BoxGeometry(0.74, 0.03, 0.58, 4, 1, 4),
+      wing: wingGeo,
+      pylon: new THREE.BoxGeometry(0.036, 0.42, 0.20, 1, 3, 2),
+      endplate: new THREE.BoxGeometry(0.03, 0.34, 0.54, 1, 2, 3),
+      mirror: new THREE.BoxGeometry(0.16, 0.075, 0.15, 3, 2, 3),
+      tire: buildSlickTireGeo(0.35, 0.34, 24, false),
+      rimBarrel: rimBarrelGeo,
+      rimDisc: rimDiscGeo
+    };
+    return _rivalGeoCache;
+  }
+
   function buildLightGT500(wireCol, solidCol, isGhost = false) {
     const g = new THREE.Group();
-    const mk = (geo, wCol, sCol, x, y, z) => {
+    const geos = getRivalGT500Geos();
+    const AERO_W = 0x34d399, AERO_S = 0x161e2e;
+    const mk = (geo, wCol, sCol, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, opts = {}) => {
       const m = new THREE.Mesh(geo);
       m.position.set(x, y, z);
+      m.rotation.set(rx, ry, rz);
       if (isGhost) {
-        m.material = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.42 });
+        m.material = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.38 });
       } else {
-        registerMesh(m, wCol, sCol, { roughness: 0.32, metalness: 0.35, edgeColor: wCol, edgeOpacity: 0.8 });
+        registerMesh(m, wCol, sCol, Object.assign({
+          roughness: 0.24,
+          metalness: 0.56,
+          edgeAngle: 24,
+          edgeColor: wCol,
+          edgeOpacity: 0.72
+        }, opts));
       }
       g.add(m);
       return m;
     };
-    mk(new THREE.BoxGeometry(1.94, 0.48, 4.55, 2, 1, 4), wireCol, solidCol, 0, 0.46, 0);
-    mk(new THREE.BoxGeometry(1.28, 0.40, 1.95, 2, 1, 2), 0xe2e8f0, 0x0f172a, 0, 0.84, -0.18);
-    mk(new THREE.BoxGeometry(1.96, 0.06, 0.38), wireCol, solidCol, 0, 1.12, -2.14);
-    const wGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.34, 12);
-    wGeo.rotateZ(Math.PI / 2);
-    [[-0.9, 0.35, 1.38], [0.9, 0.35, 1.38], [-0.92, 0.35, -1.32], [0.92, 0.35, -1.32]].forEach(([wx, wy, wz]) => {
-      mk(wGeo, 0x94a3b8, 0x111827, wx, wy, wz);
+
+    // Sculpted GT500 Monocoque Body, Fastback Glass Cabin & Body-Matched Roof Cap
+    mk(geos.body, wireCol, solidCol, 0, 0, 0, 0, 0, 0, { roughness: 0.22, metalness: 0.58 });
+    mk(geos.cabin, 0xfbbf24, 0x0b1220, 0, 0, 0, 0, 0, 0, { roughness: 0.12, metalness: 0.88, edgeColor: 0xfbbf24 });
+    mk(geos.roof, wireCol, 0xf8fafc, 0, 0, 0, 0, 0, 0, { roughness: 0.24, metalness: 0.45 });
+
+    // Carbon Aero Package (Front Splitter, Hood Louver, Side Skirts, Rear Diffuser)
+    mk(geos.splitter, AERO_W, AERO_S, 0, 0.14, 2.12, 0, 0, 0, { roughness: 0.42, metalness: 0.38 });
+    mk(geos.louver, AERO_W, AERO_S, 0, 0.615, 1.56, 0.257, 0, 0, { roughness: 0.42, metalness: 0.38 });
+    mk(geos.diffuser, AERO_W, AERO_S, 0, 0.21, -2.18, -0.24, 0, 0, { roughness: 0.42, metalness: 0.38 });
+    [-1, 1].forEach((side) => {
+      mk(geos.skirt, AERO_W, AERO_S, side * 0.95, 0.14, 0.02, 0, 0, 0, { roughness: 0.42, metalness: 0.38 });
+      mk(geos.mirror, wireCol, solidCol, side * 0.84, 0.85, 0.60, 0, side * -0.16, 0, { roughness: 0.24, metalness: 0.55 });
     });
+
+    // Airfoil Swan-Neck Rear Wing + Pylons + Sculpted Endplates
+    mk(geos.wing, AERO_W, 0x0f172a, 0, 1.12, -2.24, 0.14, 0, 0, { roughness: 0.34, metalness: 0.48, edgeColor: wireCol });
+    [-0.42, 0.42].forEach((px) => mk(geos.pylon, AERO_W, AERO_S, px, 0.92, -2.10, -0.22, 0, 0, { roughness: 0.38, metalness: 0.45 }));
+    [-1.05, 1.05].forEach((ex) => mk(geos.endplate, wireCol, solidCol, ex, 1.08, -2.24, 0, 0, 0, { roughness: 0.24, metalness: 0.55 }));
+
+    // Rounded Slick Tires + Forged Alloy Rims
+    [[-0.88, 0.35, 1.38, -1], [0.88, 0.35, 1.38, 1], [-0.90, 0.35, -1.32, -1], [0.90, 0.35, -1.32, 1]].forEach(([wx, wy, wz, side]) => {
+      mk(geos.tire, 0x94a3b8, 0x111827, wx, wy, wz, 0, 0, 0, { roughness: 0.88, metalness: 0.08, edges: false });
+      if (!isGhost) {
+        mk(geos.rimBarrel, 0xfbbf24, 0xd4d4d8, wx, wy, wz, 0, 0, 0, { roughness: 0.24, metalness: 0.86, doubleSide: true, edges: false });
+        mk(geos.rimDisc, 0xfbbf24, 0xe5e7eb, wx + side * 0.11, wy, wz, 0, 0, 0, { roughness: 0.22, metalness: 0.88, edges: false });
+      }
+    });
+
+    // LED Headlights & Dynamic Full-Width Brake/Taillight Bar
     if (!isGhost) {
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.07, 0.05), new THREE.MeshBasicMaterial({ color: 0x6b1220 }));
-      tl.position.set(0, 0.66, -2.30);
+      [-1, 1].forEach((side) => {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.052, 0.12), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+        hl.position.set(side * 0.64, 0.46, 2.12);
+        hl.rotation.set(0.22, side * -0.26, side * 0.16);
+        g.add(hl);
+      });
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.068, 0.05), new THREE.MeshBasicMaterial({ color: 0x6b1220 }));
+      tl.position.set(0, 0.68, -2.33);
       g.add(tl);
       g.userData.brakeLight = tl;
     }
