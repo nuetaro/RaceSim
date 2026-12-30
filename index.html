@@ -2632,12 +2632,78 @@
     display: none;
     align-items: center;
     justify-content: center;
-    background: rgba(1, 4, 12, 0.96);
+    background: #01040c;
     padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
     box-sizing: border-box;
+    opacity: 1;
+    transition: opacity 0.55s ease;
   }
   .opening-movie-modal.open {
     display: flex;
+  }
+  .opening-movie-modal.fading-out {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .opening-movie-modal.boot-mode {
+    padding: 0;
+    background: #000000;
+  }
+  .opening-movie-modal.boot-mode .opening-movie-shell {
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    gap: 0;
+  }
+  .opening-movie-modal.boot-mode .opening-movie-head {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top));
+    left: max(16px, env(safe-area-inset-left));
+    right: max(16px, env(safe-area-inset-right));
+    z-index: 270;
+    pointer-events: none;
+  }
+  .opening-movie-modal.boot-mode .opening-movie-controls {
+    pointer-events: auto;
+  }
+  .opening-movie-modal.boot-mode .opening-movie-video-wrap {
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    aspect-ratio: auto;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    background: #000000;
+  }
+  .opening-movie-unmute-pill {
+    position: fixed;
+    left: 50%;
+    bottom: max(28px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 272;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 189, 248, 0.75);
+    background: rgba(2, 6, 23, 0.78);
+    color: #e0f2fe;
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    box-shadow: 0 0 22px rgba(56, 189, 248, 0.35);
+    animation: opPulse 1.8s ease-in-out infinite;
+  }
+  .opening-movie-unmute-pill.show {
+    display: inline-flex;
+  }
+  @keyframes opPulse {
+    0%, 100% { box-shadow: 0 0 14px rgba(56, 189, 248, 0.28); }
+    50% { box-shadow: 0 0 28px rgba(56, 189, 248, 0.62); }
   }
   .opening-movie-shell {
     position: relative;
@@ -3665,7 +3731,7 @@
     </div>
 
         <div class="title-screen open intro-playing" id="titleScreen" role="dialog" aria-modal="true" aria-label="GT500 SUZUKA タイトル画面">
-      <video id="tsOpeningBgVideo" class="ts-opening-bg-video" src="./gt500_suzuka_opening_30s_neon.mp4" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>
+      <video id="tsOpeningBgVideo" class="ts-opening-bg-video" src="./gt500_suzuka_opening_30s_neon.mp4" muted loop playsinline preload="none" aria-hidden="true"></video>
       <div class="ts-opening-bg-scrim" aria-hidden="true"></div>
       <div class="ts-topbar">
         <div class="ts-eyebrow">
@@ -3755,17 +3821,18 @@
     <canvas id="tsLogoIntroCanvas" aria-hidden="true"></canvas>
     <div id="tsWhiteFlash" aria-hidden="true"></div>
 
-    <div class="opening-movie-modal" id="openingMovieModal" role="dialog" aria-modal="true" aria-label="GT500 SUZUKA オープニングムービー">
+    <div class="opening-movie-modal open boot-mode" id="openingMovieModal" role="dialog" aria-modal="true" aria-label="GT500 SUZUKA オープニングムービー">
       <div class="opening-movie-shell">
         <div class="opening-movie-head">
-          <div class="opening-movie-title">GT500 SUZUKA · OPENING MOVIE (30s NEON WIREFRAME)</div>
+          <div class="opening-movie-title">GT500 SUZUKA · OPENING MOVIE</div>
           <div class="opening-movie-controls">
-            <button type="button" class="opening-movie-btn" id="btnOpeningMovieMute">🔊 音声 ON</button>
-            <button type="button" class="opening-movie-btn skip" id="btnOpeningMovieClose">✕ SKIP / 閉じる</button>
+            <button type="button" class="opening-movie-btn" id="btnOpeningMovieMute">🔇 音声 ON にする</button>
+            <button type="button" class="opening-movie-btn skip" id="btnOpeningMovieClose">SKIP ▶ タイトルへ</button>
           </div>
         </div>
         <div class="opening-movie-video-wrap">
-          <video id="openingMoviePlayer" class="opening-movie-video" src="./gt500_suzuka_opening_30s_neon.mp4" playsinline controls preload="metadata"></video>
+          <video id="openingMoviePlayer" class="opening-movie-video" src="./gt500_suzuka_opening_30s_neon.mp4" autoplay muted playsinline preload="auto"></video>
+          <button type="button" class="opening-movie-unmute-pill" id="btnOpeningUnmutePill">🔊 タップして音声 ON（BGM 再生）</button>
           <div class="opening-movie-fallback" id="openingMovieFallback">
             <div>
               <div style="font-weight:800;color:#38bdf8;margin-bottom:6px;">オープニングムービーが見つかりません</div>
@@ -19449,6 +19516,9 @@
     const _opPlayer = document.getElementById('openingMoviePlayer');
     const _opFallback = document.getElementById('openingMovieFallback');
     const _opMuteBtn = document.getElementById('btnOpeningMovieMute');
+    const _opUnmutePill = document.getElementById('btnOpeningUnmutePill');
+    let _opBootActive = true;
+    let _opClosing = false;
 
     function syncTitleBgVideo(shouldPlay) {
       if (!_tsBgVid) return;
@@ -19463,65 +19533,182 @@
       _tsBgVid.addEventListener('loadeddata', () => { _tsBgVid.classList.add('ready'); });
       _tsBgVid.addEventListener('playing', () => { _tsBgVid.classList.add('ready'); });
       _tsBgVid.addEventListener('error', () => { _tsBgVid.classList.remove('ready'); });
-      syncTitleBgVideo(true);
     }
 
     function syncOpeningMovieMuteBtn() {
-      if (!_opMuteBtn || !_opPlayer) return;
-      _opMuteBtn.textContent = _opPlayer.muted ? '🔇 ミュート中' : '🔊 音声 ON';
+      if (!_opPlayer) return;
+      if (_opMuteBtn) {
+        _opMuteBtn.textContent = _opPlayer.muted ? '🔇 音声 ON にする' : '🔊 音声 ON';
+      }
+      if (typeof syncOpeningMovieActionPill === 'function') syncOpeningMovieActionPill();
     }
 
-    function openOpeningMovieModal() {
+    function syncOpeningMovieActionPill() {
+      if (!_opPlayer || !_opUnmutePill) return;
+      const modalOpen = !!(_opModal && _opModal.classList.contains('open') && !_opClosing);
+      if (!modalOpen) {
+        _opUnmutePill.classList.remove('show');
+        return;
+      }
+      if (_opPlayer.paused) {
+        _opUnmutePill.textContent = '▶ タップしてオープニング再生（音声 ON）';
+        _opUnmutePill.classList.add('show');
+      } else if (_opPlayer.muted) {
+        _opUnmutePill.textContent = '🔊 タップして音声 ON（BGM 再生）';
+        _opUnmutePill.classList.add('show');
+      } else {
+        _opUnmutePill.classList.remove('show');
+      }
+    }
+
+    function ensureBootAutoplay() {
+      if (!_opPlayer || !_opBootActive || _opClosing) return;
+      _opPlayer.muted = true;
+      _opPlayer.defaultMuted = true;
+      _opPlayer.playsInline = true;
+      const p = _opPlayer.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          syncOpeningMovieMuteBtn();
+          syncOpeningMovieActionPill();
+        }).catch(() => {
+          syncOpeningMovieMuteBtn();
+          syncOpeningMovieActionPill();
+        });
+      } else {
+        syncOpeningMovieMuteBtn();
+        syncOpeningMovieActionPill();
+      }
+    }
+
+    function openOpeningMovieModal(isBoot = false) {
       if (!_opModal || !_opPlayer) return;
+      _opClosing = false;
+      _opBootActive = !!isBoot;
       stopTitleLogoIntro(true);
       syncTitleBgVideo(false);
       if (_opFallback) _opFallback.classList.remove('show');
+      _opModal.classList.remove('fading-out');
+      _opModal.classList.toggle('boot-mode', _opBootActive);
       _opModal.classList.add('open');
-      _opPlayer.currentTime = 0;
-      _opPlayer.muted = false;
-      syncOpeningMovieMuteBtn();
-      const playPromise = _opPlayer.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          _opPlayer.muted = true;
-          syncOpeningMovieMuteBtn();
-          _opPlayer.play().catch(() => {});
-        });
+      _opPlayer.controls = !_opBootActive;
+      _opPlayer.playsInline = true;
+
+      if (_opBootActive) {
+        // Boot autoplay MUST stay muted first so Chrome/Safari/iOS never abort or close on policy block
+        ensureBootAutoplay();
+      } else {
+        // User-initiated replay from button -> full audio allowed
+        try { _opPlayer.currentTime = 0; } catch (_) {}
+        _opPlayer.muted = false;
+        syncOpeningMovieMuteBtn();
+        const playPromise = _opPlayer.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            _opPlayer.muted = true;
+            syncOpeningMovieMuteBtn();
+            syncOpeningMovieActionPill();
+            _opPlayer.play().catch(() => { syncOpeningMovieActionPill(); });
+          });
+        }
       }
     }
 
-    function closeOpeningMovieModal() {
-      if (_opPlayer) {
-        try { _opPlayer.pause(); } catch (_) {}
+    function closeOpeningMovieModal(instant = false) {
+      if (!_opModal || (!_opModal.classList.contains('open') && !_opBootActive)) return;
+      if (_opClosing && !instant) return;
+      const wasBoot = _opBootActive;
+      _opBootActive = false;
+      _opClosing = true;
+      if (_opUnmutePill) _opUnmutePill.classList.remove('show');
+
+      const finish = () => {
+        if (_opPlayer) {
+          try { _opPlayer.pause(); } catch (_) {}
+        }
+        _opModal.classList.remove('open', 'boot-mode', 'fading-out');
+        _opClosing = false;
+        const ts = document.getElementById('titleScreen');
+        if (ts && ts.classList.contains('open')) {
+          syncTitleBgVideo(true);
+          if (wasBoot) requestAnimationFrame(() => playTitleLogoIntro());
+        }
+      };
+
+      if (instant) {
+        finish();
+      } else {
+        _opModal.classList.add('fading-out');
+        setTimeout(finish, 520);
       }
-      if (_opModal) _opModal.classList.remove('open');
-      const ts = document.getElementById('titleScreen');
-      if (ts && ts.classList.contains('open')) syncTitleBgVideo(true);
+    }
+
+    function unmuteOpeningMovie() {
+      if (!_opPlayer) return;
+      _opPlayer.muted = false;
+      const p = _opPlayer.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => { syncOpeningMovieMuteBtn(); }).catch(() => {
+          _opPlayer.muted = true;
+          _opPlayer.play().catch(() => {});
+          syncOpeningMovieMuteBtn();
+        });
+      }
+      syncOpeningMovieMuteBtn();
+    }
+    if (_opPlayer) {
+      _opPlayer.addEventListener('loadeddata', () => {
+        if (_opBootActive && _opPlayer.paused) ensureBootAutoplay();
+      });
+      _opPlayer.addEventListener('canplay', () => {
+        if (_opBootActive && _opPlayer.paused) ensureBootAutoplay();
+      });
+      _opPlayer.addEventListener('playing', () => {
+        syncOpeningMovieMuteBtn();
+      });
+      _opPlayer.addEventListener('pause', () => {
+        syncOpeningMovieMuteBtn();
+      });
     }
 
     document.getElementById('btnTitleOpeningMovie')?.addEventListener('click', () => {
-      openOpeningMovieModal();
+      openOpeningMovieModal(false);
     });
     document.getElementById('btnOpeningMovieClose')?.addEventListener('click', () => {
-      closeOpeningMovieModal();
+      closeOpeningMovieModal(false);
     });
     _opMuteBtn?.addEventListener('click', () => {
       if (!_opPlayer) return;
       _opPlayer.muted = !_opPlayer.muted;
+      if (!_opPlayer.muted) _opPlayer.play().catch(() => {});
       syncOpeningMovieMuteBtn();
     });
+    _opUnmutePill?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      unmuteOpeningMovie();
+    });
+    _opPlayer?.addEventListener('click', () => {
+      if (_opBootActive && (_opPlayer.muted || _opPlayer.paused)) {
+        unmuteOpeningMovie();
+      }
+    });
     _opModal?.addEventListener('click', (ev) => {
-      if (ev.target === _opModal) closeOpeningMovieModal();
+      if (ev.target === _opModal && !_opBootActive) closeOpeningMovieModal(false);
     });
     _opPlayer?.addEventListener('ended', () => {
-      closeOpeningMovieModal();
+      closeOpeningMovieModal(false);
     });
     _opPlayer?.addEventListener('error', () => {
-      if (_opFallback) _opFallback.classList.add('show');
+      if (_opBootActive) {
+        // Missing MP4 on boot -> seamlessly enter Title Screen without blocking
+        closeOpeningMovieModal(true);
+      } else if (_opFallback) {
+        _opFallback.classList.add('show');
+      }
     });
 
     function openTitleScreen() {
-      closeOpeningMovieModal();
+      closeOpeningMovieModal(true);
       const sm = document.getElementById('startModal');
       if (sm) sm.classList.remove('open');
       const ts = document.getElementById('titleScreen');
@@ -19533,7 +19720,7 @@
     }
 
     function closeTitleScreen() {
-      closeOpeningMovieModal();
+      closeOpeningMovieModal(true);
       syncTitleBgVideo(false);
       stopTitleLogoIntro(true);
       const ts = document.getElementById('titleScreen');
@@ -19590,7 +19777,7 @@
         stopTitleLogoIntro(true);
       }
     }, true);
-    requestAnimationFrame(() => requestAnimationFrame(() => playTitleLogoIntro()));
+    requestAnimationFrame(() => openOpeningMovieModal(true));
     // Apply saved render mode right away so the Title Screen 3D showcase matches user preference (default SHADED)
     if (typeof startState.render === 'number') {
       renderModeIdx = startState.render;
@@ -19610,9 +19797,9 @@
       if (gCfgModal && gCfgModal.classList.contains('open')) return;
       const opM = document.getElementById('openingMovieModal');
       if (opM && opM.classList.contains('open')) {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' || e.key === 'Enter' || e.code === 'Space') {
           e.preventDefault();
-          closeOpeningMovieModal();
+          closeOpeningMovieModal(false);
         }
         return;
       }
