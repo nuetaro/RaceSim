@@ -3831,7 +3831,9 @@
           </div>
         </div>
         <div class="opening-movie-video-wrap">
-          <video id="openingMoviePlayer" class="opening-movie-video" src="./gt500_suzuka_opening_30s_neon.mp4" autoplay muted playsinline preload="auto"></video>
+          <video id="openingMoviePlayer" class="opening-movie-video" autoplay="autoplay" muted="muted" playsinline="playsinline" webkit-playsinline="webkit-playsinline" preload="auto" disableRemotePlayback>
+            <source src="./gt500_suzuka_opening_30s_neon.mp4" type="video/mp4">
+          </video>
           <button type="button" class="opening-movie-unmute-pill" id="btnOpeningUnmutePill">🔊 タップして音声 ON（BGM 再生）</button>
           <div class="opening-movie-fallback" id="openingMovieFallback">
             <div>
@@ -3842,6 +3844,40 @@
         </div>
       </div>
     </div>
+    <script>
+      (function () {
+        var v = document.getElementById('openingMoviePlayer');
+        if (!v) return;
+        v.muted = true;
+        v.defaultMuted = true;
+        v.playsInline = true;
+        v.setAttribute('muted', '');
+        v.setAttribute('playsinline', '');
+        v.setAttribute('webkit-playsinline', '');
+        var tries = 0;
+        function kick() {
+          if (!v || !v.paused || window.__OP_BOOT_DONE__) return;
+          v.muted = true;
+          v.defaultMuted = true;
+          try {
+            var pr = v.play();
+            if (pr && typeof pr.catch === 'function') pr.catch(function () {});
+          } catch (_) {}
+        }
+        kick();
+        ['loadedmetadata', 'loadeddata', 'canplay', 'canplaythrough', 'suspend'].forEach(function (ev) {
+          v.addEventListener(ev, kick, { passive: true });
+        });
+        var iv = setInterval(function () {
+          tries++;
+          if (!v.paused || window.__OP_BOOT_DONE__ || tries > 20) {
+            clearInterval(iv);
+            return;
+          }
+          kick();
+        }, 250);
+      })();
+    </script>
 
     <div class="start-modal" id="startModal" role="dialog" aria-modal="true" aria-label="開始時設定">
       <div class="start-card">
@@ -19543,6 +19579,8 @@
       if (typeof syncOpeningMovieActionPill === 'function') syncOpeningMovieActionPill();
     }
 
+    let _opAutoplayBlocked = false;
+
     function syncOpeningMovieActionPill() {
       if (!_opPlayer || !_opUnmutePill) return;
       const modalOpen = !!(_opModal && _opModal.classList.contains('open') && !_opClosing);
@@ -19550,34 +19588,48 @@
         _opUnmutePill.classList.remove('show');
         return;
       }
-      if (_opPlayer.paused) {
+      if (!_opPlayer.paused) {
+        _opAutoplayBlocked = false;
+        if (_opPlayer.muted) {
+          _opUnmutePill.textContent = '🔊 タップして音声 ON（BGM 再生）';
+          _opUnmutePill.classList.add('show');
+        } else {
+          _opUnmutePill.classList.remove('show');
+        }
+      } else if (_opAutoplayBlocked) {
         _opUnmutePill.textContent = '▶ タップしてオープニング再生（音声 ON）';
         _opUnmutePill.classList.add('show');
-      } else if (_opPlayer.muted) {
-        _opUnmutePill.textContent = '🔊 タップして音声 ON（BGM 再生）';
-        _opUnmutePill.classList.add('show');
       } else {
-        _opUnmutePill.classList.remove('show');
+        // Still buffering initial frames on mobile network
+        _opUnmutePill.textContent = '⏳ OPENING MOVIE 読込中...';
+        _opUnmutePill.classList.add('show');
       }
     }
 
     function ensureBootAutoplay() {
       if (!_opPlayer || !_opBootActive || _opClosing) return;
+      if (!_opPlayer.paused) {
+        _opAutoplayBlocked = false;
+        syncOpeningMovieMuteBtn();
+        return;
+      }
       _opPlayer.muted = true;
       _opPlayer.defaultMuted = true;
       _opPlayer.playsInline = true;
+      _opPlayer.setAttribute('muted', '');
+      _opPlayer.setAttribute('playsinline', '');
+      _opPlayer.setAttribute('webkit-playsinline', '');
       const p = _opPlayer.play();
       if (p && typeof p.then === 'function') {
         p.then(() => {
+          _opAutoplayBlocked = false;
           syncOpeningMovieMuteBtn();
-          syncOpeningMovieActionPill();
-        }).catch(() => {
+        }).catch((err) => {
+          if (err && err.name === 'NotAllowedError') _opAutoplayBlocked = true;
           syncOpeningMovieMuteBtn();
-          syncOpeningMovieActionPill();
         });
       } else {
         syncOpeningMovieMuteBtn();
-        syncOpeningMovieActionPill();
       }
     }
 
@@ -19591,13 +19643,12 @@
       _opModal.classList.remove('fading-out');
       _opModal.classList.toggle('boot-mode', _opBootActive);
       _opModal.classList.add('open');
-      _opPlayer.controls = !_opBootActive;
-      _opPlayer.playsInline = true;
 
       if (_opBootActive) {
-        // Boot autoplay MUST stay muted first so Chrome/Safari/iOS never abort or close on policy block
+        // Do NOT mutate controls/currentTime during boot so iOS Safari's native muted autoplay stays uninterrupted!
         ensureBootAutoplay();
       } else {
+        _opPlayer.controls = true;
         // User-initiated replay from button -> full audio allowed
         try { _opPlayer.currentTime = 0; } catch (_) {}
         _opPlayer.muted = false;
@@ -19619,6 +19670,7 @@
       if (_opClosing && !instant) return;
       const wasBoot = _opBootActive;
       _opBootActive = false;
+      window.__OP_BOOT_DONE__ = true;
       _opClosing = true;
       if (_opUnmutePill) _opUnmutePill.classList.remove('show');
 
