@@ -3578,6 +3578,189 @@
     color: #fecdd3;
   }
 
+
+  /* ===== Safe-Area & Non-Overlapping Responsive HUD Fit (iPhone Landscape & Compact Screens) ===== */
+  .hud-top {
+    padding: max(5px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 5px max(10px, env(safe-area-inset-left));
+    box-sizing: border-box;
+  }
+  .hud-left-stack {
+    left: max(10px, env(safe-area-inset-left));
+  }
+  .hud-right-stack {
+    right: max(10px, env(safe-area-inset-right));
+  }
+  .hud-bottom {
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .menu-drawer {
+    right: max(8px, env(safe-area-inset-right));
+    max-height: calc(100% - 14px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
+  }
+
+  /* Fix top-bar flexbox collision: never allow overflowing controls-bar to collide under brand-box */
+  @media (max-width: 1180px) {
+    .hud-top {
+      flex-wrap: nowrap !important;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+    }
+    .brand-box {
+      flex: 0 0 auto !important;
+      position: relative;
+      z-index: 3;
+      padding: 4px 8px;
+      gap: 6px;
+    }
+    .controls-bar {
+      flex: 1 1 auto !important;
+      min-width: 0 !important;
+      justify-content: flex-start !important;
+      flex-wrap: nowrap !important;
+      overflow-x: auto !important;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      gap: 4px;
+    }
+    .controls-bar::-webkit-scrollbar { display: none; }
+    .controls-bar .btn {
+      flex: 0 0 auto !important;
+      padding: 4px 7px;
+      font-size: 10px;
+      white-space: nowrap;
+    }
+    .controls-bar .btn-menu-toggle {
+      position: sticky;
+      right: 0;
+      z-index: 4;
+      background: rgba(8, 15, 28, 0.98) !important;
+      border-color: rgba(56, 189, 248, 0.65);
+      box-shadow: -10px 0 14px rgba(7, 11, 18, 0.95);
+    }
+  }
+
+  /* Landscape phone / short-height screens (e.g. iPhone landscape 852x393 / 932x430) */
+  @media (min-width: 681px) and (max-height: 540px) {
+    .hud-top {
+      padding-top: 4px;
+      padding-bottom: 4px;
+    }
+    .brand-title { font-size: 10.5px; }
+    .brand-sub { font-size: 7.5px; margin-top: 1px; }
+    .mode-badge { font-size: 8.5px; padding: 2px 5px; }
+
+    /* Place telemetry & lap-board side-by-side at top-left so they NEVER collide with bottom-left speedometer */
+    .hud-left-stack {
+      top: 5px;
+      display: grid !important;
+      grid-template-columns: 178px 158px !important;
+      align-items: start;
+      width: auto !important;
+      gap: 5px !important;
+      max-height: calc(100% - 96px);
+      overflow: hidden;
+    }
+    .telemetry {
+      grid-column: 1 !important;
+      grid-row: 1 !important;
+      padding: 4px 7px !important;
+      border-radius: 8px;
+    }
+    .lap-board {
+      grid-column: 2 !important;
+      grid-row: 1 !important;
+      padding: 4px 7px !important;
+      border-radius: 8px;
+    }
+    .section-banner {
+      font-size: 9px !important;
+      padding-bottom: 2px !important;
+      margin-bottom: 2px !important;
+    }
+    .tel-row {
+      font-size: 8.5px !important;
+      line-height: 1.24 !important;
+      gap: 4px !important;
+    }
+    .lap-board .lb-title { font-size: 8.5px !important; }
+    .lap-board .lb-main { font-size: 15px !important; }
+    .lap-board .lb-sec-grid { gap: 3px !important; margin: 3px 0 !important; }
+    .lap-board .lb-sec-cell { padding: 2px 3px !important; font-size: 8px !important; }
+    .lap-board .lb-row { font-size: 8.5px !important; line-height: 1.22 !important; }
+
+    /* Compact bottom-left speedometer cluster */
+    .cluster {
+      padding: 4px 8px !important;
+      gap: 6px !important;
+      border-radius: 9px;
+    }
+    #tachoCanvas { width: 64px !important; height: 64px !important; }
+    .speed-num { font-size: 26px !important; line-height: 1 !important; }
+    .speed-unit { font-size: 9px !important; }
+    .gear-val { font-size: 22px !important; }
+    .gear-label { font-size: 8px !important; }
+    .cluster .lap-row { font-size: 8.5px !important; margin-top: 2px !important; }
+
+    /* Compact top-center session banner so it stays clear of left cards and right settings drawer */
+    #sessionHudBanner {
+      top: 40px !important;
+      padding: 3px 8px !important;
+      gap: 4px !important;
+      font-size: 9px !important;
+      border-radius: 10px !important;
+      max-width: min(44vw, 410px) !important;
+      line-height: 1.25;
+    }
+    #sessionHudBanner .sh-badge,
+    #sessionHudBanner .sh-drv,
+    #sessionHudBanner .sh-aero {
+      font-size: 8.5px !important;
+      padding: 1px 6px !important;
+    }
+
+    /* Compact scrollable right settings drawer that fits cleanly inside viewport height */
+    .menu-drawer {
+      top: 5px !important;
+      width: min(268px, calc(100vw - 24px)) !important;
+      max-height: calc(100% - 10px) !important;
+      padding: 7px 8px !important;
+      border-radius: 10px;
+    }
+    .menu-drawer-title {
+      font-size: 9.5px !important;
+      margin-bottom: 5px !important;
+      padding-bottom: 3px !important;
+    }
+    .menu-grid {
+      gap: 4px !important;
+    }
+    .menu-grid .btn,
+    .menu-learn-row .btn,
+    .menu-io-row .btn {
+      padding: 4px 3px !important;
+      font-size: 9px !important;
+      border-radius: 6px;
+    }
+    .menu-sub-title {
+      font-size: 8.5px !important;
+      margin: 6px 0 3px !important;
+    }
+  }
+
+  /* Restore wrapped controls-bar on narrow portrait phones (<= 680px) */
+  @media (max-width: 680px) {
+    .hud-top { flex-wrap: wrap !important; }
+    .controls-bar { flex-wrap: wrap !important; overflow-x: visible !important; }
+    .controls-bar .btn-menu-toggle { position: static; box-shadow: none; }
+  }
+
   </style>
 </head>
 <body class="title-active">
