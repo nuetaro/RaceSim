@@ -3828,6 +3828,11 @@
     overscroll-behavior-y: contain;
     pointer-events: auto !important;
   }
+  /* Dynamic top offset for #sessionHudBanner so it never overlaps wrapped .hud-top buttons */
+  #sessionHudBanner {
+    top: var(--hud-top-bottom, 56px) !important;
+  }
+
   .menu-drawer * {
     touch-action: pan-y;
   }
@@ -7132,22 +7137,86 @@
         pushEllipsoid(rand() > 0.4 ? 'shrubGreen' : 'foliageBright', x, y + ry * 0.55, z, rx, ry, rz, 10, 6);
       };
 
-      // 10a. Dense Suzuka Forests, Groves & Manicured Trackside Bushes (植木・森林)
+      // 10a. Authentic Suzuka Circuit Forests, Groves & Manicured Trackside Bushes (植木・森林)
+      // Pre-sample the full 5,807m Figure-8 track, runoff, grandstands & buildings so NO tree or shrub
+      // can EVER intrude onto any track segment (e.g., Dunlop/Degner vs 130R, Overpass/Underpass), runoff, pit lane, or stand!
+      const _vegTrackSamples = [];
+      for (let vs = 0; vs < SUZUKA_LEN; vs += 3) {
+        const vt = sampleSuzuka(vs);
+        const vro = getSuzukaRunoffProfile(vs);
+        _vegTrackSamples.push({
+          s: vs, x: vt.x, z: vt.z, nx: vt.nx, nz: vt.nz,
+          hw: vt.halfWidth, lw: vro.leftWidth, rw: vro.rightWidth
+        });
+      }
+      const _vegStandBoxes = (SUZUKA_DATA.grandstands || []).map((gs) => {
+        const gt = sampleSuzuka(gs.s);
+        const cx = gt.x + gt.nx * gs.lat;
+        const cz = gt.z + gt.nz * gs.lat;
+        return { cx, cz, tx: gt.tx, tz: gt.tz, nx: gt.nx, nz: gt.nz, halfL: gs.len * 0.5 + 6, halfD: gs.depth * 0.5 + 6 };
+      });
+      const _vegBuildZones = [
+        // Pond near S-Curves (s=980, lat=-82, r=38)
+        (() => { const p = sampleSuzuka(980); return { x: p.x + p.nx * -82, z: p.z + p.nz * -82, r: 42 }; })(),
+        // Ferris Wheel (s=5680, lat=-108, r=28)
+        (() => { const p = sampleSuzuka(5680); return { x: p.x + p.nx * -108, z: p.z + p.nz * -108, r: 30 }; })()
+      ];
+      const isVegSafe = (px, pz, margin = 5.0) => {
+        // 1. Check clearance against ALL segments of the 5,807m Figure-8 track & runoff
+        for (let i = 0; i < _vegTrackSamples.length; i++) {
+          const sp = _vegTrackSamples[i];
+          const dx = px - sp.x;
+          const dz = pz - sp.z;
+          // Fast bounding reject
+          if (Math.abs(dx) > 65 || Math.abs(dz) > 65) continue;
+          const dist2 = dx * dx + dz * dz;
+          const maxR = sp.hw + Math.max(sp.lw, sp.rw) + margin + 4;
+          if (dist2 > maxR * maxR) continue;
+          const lat = dx * sp.nx + dz * sp.nz;
+          const along = Math.abs(dx * (-sp.nz) + dz * sp.nx);
+          if (along > 5.0) continue;
+          const roW = lat < 0 ? sp.lw : sp.rw;
+          // Extra clearance for Pit Lane & Paddock on right side of Main Straight / Final Corner
+          const pitExtra = (lat > 0 && (sp.s >= 5460 || sp.s <= 430)) ? 44 : 0;
+          if (Math.abs(lat) < sp.hw + roW + pitExtra + margin) return false;
+        }
+        // 2. Check clearance against all Grandstands (V1/V2, A, B, C, D, E, Dunlop, I, L/M, N/O, Q1/Q2/R)
+        for (let i = 0; i < _vegStandBoxes.length; i++) {
+          const sb = _vegStandBoxes[i];
+          const dx = px - sb.cx;
+          const dz = pz - sb.cz;
+          const along = Math.abs(dx * sb.tx + dz * sb.tz);
+          const across = Math.abs(dx * sb.nx + dz * sb.nz);
+          if (along < sb.halfL && across < sb.halfD) return false;
+        }
+        // 3. Check clearance against Infield Pond & Ferris Wheel
+        for (let i = 0; i < _vegBuildZones.length; i++) {
+          const bz = _vegBuildZones[i];
+          const dx = px - bz.x, dz = pz - bz.z;
+          if (dx * dx + dz * dz < bz.r * bz.r) return false;
+        }
+        return true;
+      };
+
+      // Real Suzuka Circuit vegetation zones (verified against aerial & onboard geography):
+      // side = -1 (left of driving direction), side = +1 (right of driving direction)
       const forestZones = [
         // [sStart, sEnd, stepS, side, minOff, maxOff, density, mode]
-        [470,  770,  18, -1, 30, 62, 2, 'mix'],   // Turn 1-2 outer treeline (behind B stand)
-        [810,  1600, 16, -1, 22, 58, 2, 'shrub'], // S-Curves & Reverse Bank iconic hillside shrubs + trees
-        [900,  1560, 22,  1, 26, 54, 1, 'mix'],   // S-Curves inner groves
-        [1820, 2280, 15, -1, 22, 64, 2, 'pine'],  // Degner 1-2 dense woods left
-        [1860, 2260, 18,  1, 22, 55, 2, 'pine'],  // Degner 1-2 dense woods right
-        [2420, 2760, 18, -1, 22, 58, 2, 'mix'],   // Underpass exit to Hairpin woods
-        [2920, 3620, 15,  1, 22, 66, 2, 'pine'],  // Hairpin exit -> 200R -> Spoon dense forest wall!
-        [2960, 3560, 18, -1, 24, 58, 2, 'mix'],   // 200R left wooded hill
-        [3640, 4120, 16,  1, 28, 72, 2, 'pine'],  // Spoon Curve outer forested hill (behind M/N/O)
-        [4160, 4660, 14, -1, 20, 58, 2, 'pine'],  // West Straight iconic tall left forest wall!
-        [4180, 4620, 22,  1, 26, 62, 1, 'mix'],   // West Straight right treeline (beside reservoir)
-        [4940, 5360, 20, -1, 26, 64, 2, 'mix'],   // 130R -> Chicane outer pines
-        [5020, 5340, 24,  1, 26, 56, 1, 'shrub']  // 130R inside shrubs
+        [460,  780,  18, -1, 34, 72, 2, 'mix'],   // Turn 1-2 outer wooded hillside behind B1/B2 stand
+        [810,  1600, 16, -1, 20, 60, 2, 'shrub'], // S-Curves & Reverse Bank iconic manicured hillside shrubs + backdrop trees
+        [920,  1520, 26,  1, 30, 58, 1, 'mix'],   // S-Curves light infield park groves (behind C/E stands)
+        [1640, 1880, 16,  1, 18, 56, 2, 'pine'],  // Dunlop Curve outer (right) iconic green wooded slope
+        [1900, 2280, 15, -1, 18, 64, 2, 'pine'],  // Degner 1-2 outer (left) dense forest behind gravel & tyre wall
+        [1920, 2260, 18,  1, 18, 52, 2, 'pine'],  // Degner 1-2 inner (right) dense woods up to underpass slope
+        [2420, 2740, 18, -1, 18, 56, 2, 'mix'],   // Underpass exit -> 110R left wooded embankment
+        [2440, 2740, 18,  1, 18, 58, 2, 'pine'],  // 110R -> Hairpin entry right wooded hillside
+        [2800, 2940, 20,  1, 50, 82, 2, 'mix'],   // Hairpin outer treeline strictly behind I Stand
+        [2950, 3620, 15,  1, 18, 66, 2, 'pine'],  // Hairpin exit -> 200R -> Spoon dense right forest wall
+        [2980, 3560, 16, -1, 20, 60, 2, 'pine'],  // 200R outer (left) lush wooded hillside
+        [3640, 4120, 16,  1, 38, 78, 2, 'pine'],  // Spoon Curve outer forested hill behind L/M/N/O stands
+        [4160, 4660, 14, -1, 18, 58, 2, 'pine'],  // West Straight iconic tall left conifer forest wall (stops before Overpass)
+        [4180, 4600, 24,  1, 26, 62, 1, 'mix'],   // West Straight right treeline beside service road & reservoir
+        [4960, 5340, 20, -1, 22, 62, 2, 'mix']    // 130R inner-left -> Chicane approach woods (no trees across 130R-Dunlop gap!)
       ];
       forestZones.forEach(([s0, s1, step, side, minO, maxO, dens, mode]) => {
         for (let s = s0; s <= s1; s += step) {
@@ -7160,28 +7229,38 @@
             const pz = t.z + t.nz * off;
             const py = t.y;
             if (mode === 'shrub') {
-              addShrub(px, py, pz, 1.0 + rand() * 0.7);
-              if (rand() > 0.55) addBroadleafTree(px + t.nx * (side * 7), py, pz + t.nz * (side * 7), 0.95 + rand() * 0.4);
+              if (isVegSafe(px, pz, 3.5)) addShrub(px, py, pz, 1.0 + rand() * 0.7);
+              const bx = px + t.nx * (side * 7);
+              const bz = pz + t.nz * (side * 7);
+              if (rand() > 0.55 && isVegSafe(bx, bz, 5.5)) addBroadleafTree(bx, py, bz, 0.95 + rand() * 0.4);
             } else if (mode === 'pine') {
-              if (rand() > 0.25) addConiferTree(px, py, pz, 0.95 + rand() * 0.55);
-              else addBroadleafTree(px, py, pz, 0.9 + rand() * 0.45);
+              if (isVegSafe(px, pz, 5.5)) {
+                if (rand() > 0.25) addConiferTree(px, py, pz, 0.95 + rand() * 0.55);
+                else addBroadleafTree(px, py, pz, 0.9 + rand() * 0.45);
+              }
             } else {
-              if (rand() > 0.5) addBroadleafTree(px, py, pz, 0.9 + rand() * 0.45);
-              else addConiferTree(px, py, pz, 0.85 + rand() * 0.45);
-              if (rand() > 0.6) addShrub(px - t.nx * (side * 3.2), py, pz - t.nz * (side * 3.2), 0.85);
+              if (isVegSafe(px, pz, 5.5)) {
+                if (rand() > 0.5) addBroadleafTree(px, py, pz, 0.9 + rand() * 0.45);
+                else addConiferTree(px, py, pz, 0.85 + rand() * 0.45);
+              }
+              const sx = px - t.nx * (side * 3.2);
+              const sz = pz - t.nz * (side * 3.2);
+              if (rand() > 0.6 && isVegSafe(sx, sz, 3.5)) addShrub(sx, py, sz, 0.85);
             }
           }
         }
       });
 
-      // Manicured ornamental bushes along Main Grandstand concourse & GP Square
+      // Manicured ornamental bushes along Main Grandstand concourse & GP Square (behind V1/V2 & A stands)
       for (let s = 5690; s <= 5800; s += 16) {
         const t = sampleSuzuka(s);
-        addShrub(t.x + t.nx * -58, t.y, t.z + t.nz * -58, 1.25);
+        const bx = t.x + t.nx * -58, bz = t.z + t.nz * -58;
+        if (isVegSafe(bx, bz, 3.0)) addShrub(bx, t.y, bz, 1.25);
       }
       for (let s = 15; s <= 350; s += 18) {
         const t = sampleSuzuka(s);
-        addShrub(t.x + t.nx * -58, t.y, t.z + t.nz * -58, 1.2);
+        const bx = t.x + t.nx * -58, bz = t.z + t.nz * -58;
+        if (isVegSafe(bx, bz, 3.0)) addShrub(bx, t.y, bz, 1.2);
       }
 
       // 10b. Curved-Arm Circuit Streetlights (電灯・街路灯) along Main Straight, Pit Lane, Chicane & Final Corner
@@ -22877,6 +22956,39 @@
     document.addEventListener('DOMContentLoaded', initAll);
   } else {
     initAll();
+  }
+})();
+</script>
+
+
+<script>
+(function() {
+  // === Dynamic #sessionHudBanner Top Clearance ===
+  function syncBannerTop() {
+    const hudTop = document.querySelector('.hud-top');
+    if (!hudTop) return;
+    const rect = hudTop.getBoundingClientRect();
+    if (rect.height > 0) {
+      const gap = window.innerHeight <= 540 ? 4 : 6;
+      document.documentElement.style.setProperty('--hud-top-bottom', Math.ceil(rect.bottom + gap) + 'px');
+    }
+  }
+  function initBannerSync() {
+    syncBannerTop();
+    const hudTop = document.querySelector('.hud-top');
+    if (hudTop && typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncBannerTop);
+      ro.observe(hudTop);
+    }
+    window.addEventListener('resize', syncBannerTop, { passive: true });
+    window.addEventListener('orientationchange', () => setTimeout(syncBannerTop, 120), { passive: true });
+    setTimeout(syncBannerTop, 300);
+    setTimeout(syncBannerTop, 1000);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initBannerSync);
+  } else {
+    initBannerSync();
   }
 })();
 </script>
