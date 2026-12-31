@@ -3828,9 +3828,99 @@
     overscroll-behavior-y: contain;
     pointer-events: auto !important;
   }
-  /* Dynamic top offset for #sessionHudBanner so it never overlaps wrapped .hud-top buttons */
+  /* ===== Docked Responsive #sessionHudBanner (Right of Title in .hud-top) ===== */
   #sessionHudBanner {
-    top: var(--hud-top-bottom, 56px) !important;
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    transform: none !important;
+    z-index: auto !important;
+    flex: 1 1 320px;
+    min-width: 0;
+    max-width: 100% !important;
+    padding: 4px 10px !important;
+    border-radius: 9px !important;
+    gap: 5px 7px !important;
+    font-size: 10.5px !important;
+    line-height: 1.25 !important;
+    justify-content: flex-start !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    background: rgba(11, 18, 32, 0.88) !important;
+    border: 1px solid rgba(56, 189, 248, 0.36) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-sizing: border-box !important;
+  }
+  #sessionHudBanner .sh-badge,
+  #sessionHudBanner .sh-drv,
+  #sessionHudBanner .sh-aero,
+  #sessionHudBanner .sh-pit-req,
+  #sessionHudBanner .sh-action {
+    font-size: 9.5px !important;
+    padding: 1px 6px !important;
+    white-space: nowrap;
+  }
+  /* Desktop & Tablet (tall viewports): Row 1 = [Title] + [Session Banner], Row 2 = [Controls Bar] */
+  @media (min-width: 681px) and (min-height: 541px) {
+    .hud-top {
+      justify-content: flex-start !important;
+      align-items: center !important;
+      gap: 6px 8px !important;
+    }
+    .brand-box {
+      flex: 0 0 auto !important;
+    }
+    .controls-bar {
+      flex: 1 0 100% !important;
+      justify-content: flex-start !important;
+    }
+  }
+  /* Phone Landscape (compact height <= 540px): single thin horizontal top bar */
+  @media (min-width: 681px) and (max-height: 540px) {
+    #sessionHudBanner {
+      flex: 0 1 36vw !important;
+      max-width: 38vw !important;
+      flex-wrap: nowrap !important;
+      overflow-x: auto !important;
+      overflow-y: hidden !important;
+      white-space: nowrap !important;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      padding: 2px 7px !important;
+      gap: 4px !important;
+      font-size: 9px !important;
+      border-radius: 7px !important;
+    }
+    #sessionHudBanner::-webkit-scrollbar { display: none; }
+    #sessionHudBanner .sh-badge,
+    #sessionHudBanner .sh-drv,
+    #sessionHudBanner .sh-aero,
+    #sessionHudBanner .sh-pit-req,
+    #sessionHudBanner .sh-action {
+      font-size: 8.5px !important;
+      padding: 1px 5px !important;
+      flex-shrink: 0;
+    }
+  }
+  /* Phone Portrait (narrow width <= 680px): compact banner neatly below or beside title */
+  @media (max-width: 680px) {
+    #sessionHudBanner {
+      flex: 1 1 100% !important;
+      padding: 3px 7px !important;
+      gap: 3px 5px !important;
+      font-size: 9.5px !important;
+      border-radius: 8px !important;
+    }
+    #sessionHudBanner .sh-badge,
+    #sessionHudBanner .sh-drv,
+    #sessionHudBanner .sh-aero,
+    #sessionHudBanner .sh-pit-req,
+    #sessionHudBanner .sh-action {
+      font-size: 8.5px !important;
+      padding: 1px 5px !important;
+    }
   }
 
   .menu-drawer * {
@@ -3849,6 +3939,21 @@
       </div>
       <span class="mode-badge demo" id="modeBadge">DEMO</span>
     </div>
+
+    <div id="sessionHudBanner" class="mode-race" role="status" aria-live="polite">
+    <span class="sh-badge" id="shModeBadge">RACE</span>
+    <span class="sh-pos" id="shPosText">P8 / 15</span>
+    <span class="sh-sep">|</span>
+    <span id="shProgressText">LAP 1 / 10</span>
+    <span class="sh-sep">|</span>
+    <span id="shRivalText">AI 14台</span>
+    <span class="sh-drv" id="shDriverBadge">黒田 誠 [精密バランス]</span>
+    <span class="sh-aero" id="shAeroBadge">AERO MID · DF 0.0G</span>
+    <button type="button" class="sh-action" id="btnOpenRivalRoster" style="border-color:rgba(56,189,248,0.72);background:rgba(14,116,144,0.42);color:#e0f2fe;">ライバル80名</button>
+    <span class="sh-pit-req" id="shPitReq" style="display:none;">義務PIT: 未</span>
+    <button type="button" class="sh-action" id="btnNextPhase" style="display:none;">次セッション ▶</button>
+    <button type="button" class="sh-action" id="btnSessionRestart" style="display:none;">リスタート</button>
+  </div>
 
     <div class="controls-bar">
       <button class="btn course-active" id="btnCourse" title="コース切替 (T)">SUZUKA</button>
@@ -4743,20 +4848,6 @@
       <span class="pause-bar-txt" id="pauseBarTxt">⏸ 一時停止中</span>
       <button type="button" class="pause-resume-btn" id="btnResumeDrive">▶ 走行再開</button>
     </div>
-  <div id="sessionHudBanner" class="mode-race" role="status" aria-live="polite">
-    <span class="sh-badge" id="shModeBadge">RACE</span>
-    <span class="sh-pos" id="shPosText">P8 / 15</span>
-    <span class="sh-sep">|</span>
-    <span id="shProgressText">LAP 1 / 10</span>
-    <span class="sh-sep">|</span>
-    <span id="shRivalText">AI 14台</span>
-    <span class="sh-drv" id="shDriverBadge">黒田 誠 [精密バランス]</span>
-    <span class="sh-aero" id="shAeroBadge">AERO MID · DF 0.0G</span>
-    <button type="button" class="sh-action" id="btnOpenRivalRoster" style="border-color:rgba(56,189,248,0.72);background:rgba(14,116,144,0.42);color:#e0f2fe;">ライバル80名</button>
-    <span class="sh-pit-req" id="shPitReq" style="display:none;">義務PIT: 未</span>
-    <button type="button" class="sh-action" id="btnNextPhase" style="display:none;">次セッション ▶</button>
-    <button type="button" class="sh-action" id="btnSessionRestart" style="display:none;">リスタート</button>
-  </div>
   <div id="rivalRosterModal" role="dialog" aria-modal="true" aria-label="国際ライバルドライバー名鑑 (全80名)">
     <div class="rr-dialog">
       <div class="rr-head">
@@ -22960,38 +23051,6 @@
 })();
 </script>
 
-
-<script>
-(function() {
-  // === Dynamic #sessionHudBanner Top Clearance ===
-  function syncBannerTop() {
-    const hudTop = document.querySelector('.hud-top');
-    if (!hudTop) return;
-    const rect = hudTop.getBoundingClientRect();
-    if (rect.height > 0) {
-      const gap = window.innerHeight <= 540 ? 4 : 6;
-      document.documentElement.style.setProperty('--hud-top-bottom', Math.ceil(rect.bottom + gap) + 'px');
-    }
-  }
-  function initBannerSync() {
-    syncBannerTop();
-    const hudTop = document.querySelector('.hud-top');
-    if (hudTop && typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(syncBannerTop);
-      ro.observe(hudTop);
-    }
-    window.addEventListener('resize', syncBannerTop, { passive: true });
-    window.addEventListener('orientationchange', () => setTimeout(syncBannerTop, 120), { passive: true });
-    setTimeout(syncBannerTop, 300);
-    setTimeout(syncBannerTop, 1000);
-  }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initBannerSync);
-  } else {
-    initBannerSync();
-  }
-})();
-</script>
 
 </body>
 </html>
