@@ -3761,6 +3761,77 @@
     .controls-bar .btn-menu-toggle { position: static; box-shadow: none; }
   }
 
+
+  /* ===== Bulletproof iOS Safari & iPhone PWA Modal/Drawer Touch Scrolling Fix ===== */
+  .start-modal,
+  .wheel-modal,
+  .rec-modal,
+  #rivalRosterModal,
+  #camPickerModal {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    height: 100dvh !important;
+    background: rgba(2, 6, 14, 0.90) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    overflow-y: scroll !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch !important;
+    touch-action: pan-y !important;
+    overscroll-behavior-y: contain;
+    padding: calc(env(safe-area-inset-top, 0px) + 14px) calc(env(safe-area-inset-right, 0px) + 12px) calc(env(safe-area-inset-bottom, 0px) + 28px) calc(env(safe-area-inset-left, 0px) + 12px) !important;
+    box-sizing: border-box !important;
+  }
+  .start-modal.open,
+  .wheel-modal.open,
+  .rec-modal.open,
+  #rivalRosterModal.open,
+  #camPickerModal.open {
+    display: block !important;
+  }
+  .start-card,
+  .wheel-card,
+  .rec-card {
+    margin: 0 auto !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    touch-action: pan-y !important;
+  }
+  .start-card {
+    width: min(460px, 100%) !important;
+    padding-bottom: 14px !important;
+  }
+  .start-card *,
+  .wheel-card *,
+  .rec-card * {
+    touch-action: pan-y;
+  }
+  .start-foot {
+    position: sticky !important;
+    bottom: 0 !important;
+    z-index: 25 !important;
+    background: rgba(11, 18, 32, 0.97) !important;
+    margin: 6px -13px -14px !important;
+    padding: 10px 13px calc(env(safe-area-inset-bottom, 0px) + 10px) !important;
+    border-top: 1px solid rgba(56, 189, 248, 0.38) !important;
+    border-radius: 0 0 13px 13px !important;
+    box-shadow: 0 -10px 24px rgba(2, 6, 14, 0.88) !important;
+  }
+  .menu-drawer {
+    overflow-y: scroll !important;
+    overflow-x: hidden !important;
+    touch-action: pan-y !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior-y: contain;
+    pointer-events: auto !important;
+  }
+  .menu-drawer * {
+    touch-action: pan-y;
+  }
+
   </style>
 </head>
 <body class="title-active">
@@ -4067,7 +4138,7 @@
         <div class="start-head">
           <div>
             <div class="start-title">GT500 SIMULATOR</div>
-            <div class="start-sub">開始時設定 · 学習データ管理</div>
+            <div class="start-sub">開始時設定 · 学習データ管理 · PWA対応</div>
           </div>
           <button type="button" class="start-io-btn" id="btnBackToTitle" style="padding:4px 10px;font-size:10px;flex:0 0 auto;">◀ タイトル</button>
         </div>
@@ -22696,5 +22767,119 @@
 
 })();
 </script>
+
+<script>
+(function() {
+  // === iPhone PWA Touch-Scroll Fallback Helper ===
+  // Keeps native iOS momentum scroll intact when it works, and seamlessly
+  // falls back to direct scrollTop tracking if iOS standalone PWA freezes
+  // native scrolling over button-dense modals or drawers.
+  const SCROLL_SELECTORS = [
+    '#startModal',
+    '#wheelModal',
+    '#recModal',
+    '#rivalRosterModal',
+    '#camPickerModal',
+    '.menu-drawer'
+  ];
+
+  function bindPwaTouchScroll(el) {
+    if (!el || el.__pwaScrollBound) return;
+    el.__pwaScrollBound = true;
+
+    let active = false;
+    let startY = 0;
+    let startScrollTop = 0;
+    let nativeMoved = false;
+    let fallbackEngaged = false;
+    let lastTouchY = 0;
+    let velocity = 0;
+    let lastTime = 0;
+    let rafId = 0;
+
+    el.addEventListener('scroll', () => {
+      if (active && !fallbackEngaged) {
+        nativeMoved = true;
+      }
+    }, { passive: true });
+
+    el.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      const maxTop = el.scrollHeight - el.clientHeight;
+      if (maxTop <= 2) { active = false; return; }
+      // Prevent iOS standalone PWA outer-viewport rubber-band lock at scroll edges
+      if (el.scrollTop <= 0) el.scrollTop = 1;
+      else if (el.scrollTop >= maxTop) el.scrollTop = maxTop - 1;
+
+      active = true;
+      nativeMoved = false;
+      fallbackEngaged = false;
+      startY = e.touches[0].clientY;
+      lastTouchY = startY;
+      startScrollTop = el.scrollTop;
+      velocity = 0;
+      lastTime = performance.now();
+    }, { passive: true });
+
+    el.addEventListener('touchmove', (e) => {
+      if (!active || e.touches.length !== 1) return;
+      const y = e.touches[0].clientY;
+      const dy = y - startY;
+      const now = performance.now();
+      const dt = Math.max(1, now - lastTime);
+      velocity = (lastTouchY - y) / dt;
+      lastTouchY = y;
+      lastTime = now;
+
+      if (!nativeMoved && Math.abs(dy) > 7) {
+        if (Math.abs(el.scrollTop - startScrollTop) < 2) {
+          fallbackEngaged = true;
+        }
+      }
+      if (fallbackEngaged) {
+        const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+        el.scrollTop = Math.max(0, Math.min(maxTop, startScrollTop - dy));
+      }
+    }, { passive: true });
+
+    el.addEventListener('touchend', () => {
+      if (!active) return;
+      const wasFallback = fallbackEngaged;
+      active = false;
+      fallbackEngaged = false;
+      if (wasFallback && Math.abs(velocity) > 0.15) {
+        let v = velocity * 16; // px per frame
+        const step = () => {
+          if (Math.abs(v) < 0.4) return;
+          const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+          const next = el.scrollTop + v;
+          if (next <= 0 || next >= maxTop) {
+            el.scrollTop = Math.max(0, Math.min(maxTop, next));
+            return;
+          }
+          el.scrollTop = next;
+          v *= 0.92;
+          rafId = requestAnimationFrame(step);
+        };
+        rafId = requestAnimationFrame(step);
+      }
+    }, { passive: true });
+  }
+
+  function initAll() {
+    SCROLL_SELECTORS.forEach((sel) => {
+      document.querySelectorAll(sel).forEach(bindPwaTouchScroll);
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAll);
+  } else {
+    initAll();
+  }
+})();
+</script>
+
 </body>
 </html>
