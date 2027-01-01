@@ -11952,36 +11952,50 @@
         const c1 = _tileFbm(u, v * 1.35, 5, 4, 419);
         const c2 = _tileFbm(u + 0.18, v * 2.1, 10, 3, 463);
         const rawCloud = (c1 * 0.74 + c2 * 0.26) * Math.sin(Math.min(1, elev * 1.45) * Math.PI);
-        // Quantized 3-step hand-painted anime cumulonimbus cloud bands
-        const cloudBand = rawCloud > 0.44 ? 2 : (rawCloud > 0.34 ? 1 : 0);
+        // Painterly Overtake! / TROYCA sunlit clouds: soft translucent undersides + bright cream sunlit tops
+        const cloudSoft = Math.max(0, Math.min(1, (rawCloud - 0.31) / 0.18));
+        const cloudTop  = Math.max(0, Math.min(1, (rawCloud - 0.42) / 0.10));
+        const horizonGlow = Math.pow(Math.max(0, 1.0 - elev * 2.6), 2.0);
         let r, g, b;
         if (tod === 'DAY') {
-          // Vivid cel-anime cobalt -> bright cyan sky gradient
-          r = 128 - elev * 112;
-          g = 216 - elev * 112;
-          b = 255 - elev * 12;
-          if (cloudBand === 2) { r = 255; g = 253; b = 247; }
-          else if (cloudBand === 1) { r = 186; g = 214; b = 242; }
+          // Luminous Overtake! Fuji/Suzuka daytime sky: clear cerulean zenith -> airy sunlit aqua horizon
+          r = 172 - elev * 134 + horizonGlow * 52;
+          g = 228 - elev * 98  + horizonGlow * 22;
+          b = 255 - elev * 10;
+          r = r + (206 - r) * cloudSoft * 0.72;
+          g = g + (226 - g) * cloudSoft * 0.72;
+          b = b + (248 - b) * cloudSoft * 0.72;
+          r = r + (255 - r) * cloudTop * 0.92;
+          g = g + (253 - g) * cloudTop * 0.92;
+          b = b + (246 - b) * cloudTop * 0.92;
         } else if (tod === 'TWILIGHT') {
-          // Dramatic anime sunset: violet zenith -> coral magenta -> golden horizon
-          if (elev < 0.32) {
-            const k = elev / 0.32;
-            r = 255 - k * 15; g = 165 - k * 78; b = 78 + k * 54;
+          // Luminous anime golden-hour sunset: clear violet -> soft rose -> warm amber horizon
+          if (elev < 0.34) {
+            const k = elev / 0.34;
+            r = 255 - k * 14; g = 186 - k * 82; b = 108 + k * 46;
           } else {
-            const k = (elev - 0.32) / 0.68;
-            r = 240 - k * 188; g = 87 - k * 52; b = 132 - k * 28;
+            const k = (elev - 0.34) / 0.66;
+            r = 241 - k * 176; g = 104 - k * 56; b = 154 - k * 24;
           }
-          if (cloudBand === 2) { r = 255; g = 212; b = 140; }
-          else if (cloudBand === 1) { r = 172; g = 84; b = 124; }
+          r = r + (196 - r) * cloudSoft * 0.65;
+          g = g + (116 - g) * cloudSoft * 0.65;
+          b = b + (148 - b) * cloudSoft * 0.65;
+          r = r + (255 - r) * cloudTop * 0.90;
+          g = g + (224 - g) * cloudTop * 0.90;
+          b = b + (168 - b) * cloudTop * 0.90;
         } else {
-          // Crisp anime midnight indigo sky with diamond stars
-          r = 18 - elev * 12;
-          g = 28 - elev * 16;
-          b = 68 - elev * 32;
-          if (cloudBand === 2) { r = 74; g = 98; b = 148; }
-          else if (cloudBand === 1) { r = 38; g = 52; b = 92; }
+          // Clear anime midnight indigo with luminous moonlight haze & crisp stars
+          r = 22 - elev * 14;
+          g = 34 - elev * 18;
+          b = 76 - elev * 34;
+          r = r + (58 - r) * cloudSoft * 0.65;
+          g = g + (76 - g) * cloudSoft * 0.65;
+          b = b + (118 - b) * cloudSoft * 0.65;
+          r = r + (108 - r) * cloudTop * 0.72;
+          g = g + (132 - g) * cloudTop * 0.72;
+          b = b + (176 - b) * cloudTop * 0.72;
           if (elev > 0.12 && _hash2(x, y, 911) > 0.9962) {
-            r = 235; g = 245; b = 255;
+            r = 238; g = 247; b = 255;
           }
         }
         d[i]     = Math.max(0, Math.min(255, Math.round(r)));
@@ -11999,8 +12013,9 @@
   }
   function ensureAnimeModeAssets() {
     if (_animeAssets) return _animeAssets;
-    const carGrad = _makeToonGradientTex([54, 134, 214, 255]);
-    const envGrad = _makeToonGradientTex([86, 176, 255]);
+    // Luminous, transparent TROYCA / Overtake! cel-shading steps (never muddy/heavy black shadows)
+    const carGrad = _makeToonGradientTex([112, 168, 224, 255]);
+    const envGrad = _makeToonGradientTex([126, 194, 255]);
     const skyTex = {
       DAY: _makeAnimeSkyTexture('DAY'),
       TWILIGHT: _makeAnimeSkyTexture('TWILIGHT'),
@@ -12523,9 +12538,9 @@
             it._origEdgeColor = it.edgeLine.material.color.getHex();
             it._origEdgeOpacity = it.edgeLine.material.opacity;
           }
-          // Crisp dark sumi-ink mechanical lines on vehicles & key structures
-          it.edgeLine.material.color.setHex(0x0b0f1a);
-          it.edgeLine.material.opacity = _isVehicleMesh(it.mesh) ? 0.85 : 0.52;
+          // Delicate Overtake!-style fine colored-ink mechanical contour lines
+          it.edgeLine.material.color.setHex(0x1c2538);
+          it.edgeLine.material.opacity = _isVehicleMesh(it.mesh) ? 0.36 : 0.18;
           it.edgeLine.visible = true;
         }
         if (it.hlrWire) it.hlrWire.visible = false;
@@ -20235,8 +20250,10 @@
             }
 
             if (uAnimeMode > 0.5) {
-              // Cel-Anime Post-Pass: Screen-space Sobel sumi-ink outlines + cel color boost + high-speed anime speed lines
-              vec2 texel = 1.0 / max(uResolution, vec2(320.0, 180.0));
+              // Overtake! (TROYCA) Anime Touch:
+              // 1. Ultra-fine 0.55px sub-pixel Sobel ink lines (colored dark slate-navy, never chunky black)
+              vec2 baseTexel = 1.0 / max(uResolution, vec2(320.0, 180.0));
+              vec2 texel = baseTexel * 0.55;
               vec3 tl = texture2D(tDiffuse, clamp(vUv + vec2(-texel.x,  texel.y), 0.001, 0.999)).rgb;
               vec3 tc = texture2D(tDiffuse, clamp(vUv + vec2( 0.0,      texel.y), 0.001, 0.999)).rgb;
               vec3 tr = texture2D(tDiffuse, clamp(vUv + vec2( texel.x,  texel.y), 0.001, 0.999)).rgb;
@@ -20249,34 +20266,51 @@
               vec3 gx = -tl - 2.0 * ml - bl + tr + 2.0 * mr + br;
               vec3 gy = -tl - 2.0 * tc - tr + bl + 2.0 * bc + br;
               float edgeMag = length(gx) + length(gy);
-              float ink = smoothstep(0.24, 0.54, edgeMag);
+              float ink = smoothstep(0.36, 0.78, edgeMag);
 
-              // Vibrant cel-animation saturation & crisp cel shadow tint
+              // 2. Luminous, airy Overtake! color grading (cool transparent shadows + warm sunlit highlights)
               float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-              col = mix(vec3(lum), col, 1.22);
-              vec3 celShadow = vec3(0.90, 0.94, 1.08);
-              vec3 celLit = vec3(1.04, 1.02, 0.97);
-              col *= mix(celShadow, celLit, smoothstep(0.22, 0.65, lum));
+              col = mix(vec3(lum), col, 1.16);
+              vec3 celShadow = vec3(0.91, 0.95, 1.07);
+              vec3 celLit = vec3(1.06, 1.03, 0.96);
+              col *= mix(celShadow, celLit, smoothstep(0.18, 0.72, lum));
+              // Subtle lifted shadow transparency (prevents heavy crushed blacks)
+              col = max(col, vec3(0.038, 0.046, 0.068));
 
-              // Soft cel highlight pop
-              float hi = smoothstep(0.76, 0.96, lum);
-              col += col * hi * 0.08;
+              // 3. Composite ultra-fine colored-ink outline (tinted by local surface hue so it feels hand-inked)
+              vec3 inkCol = mix(vec3(0.11, 0.14, 0.22), col * 0.24, 0.35);
+              col = mix(col, inkCol, ink * 0.56);
 
-              // Composite hand-drawn sumi-ink outline
-              col = mix(col, vec3(0.05, 0.06, 0.11), ink * 0.86);
+              // 4. Signature TROYCA photography diffusion / sunlit highlight halation bloom
+              vec2 bStep = baseTexel * 2.6;
+              vec3 bAcc = vec3(0.0);
+              vec3 sA = texture2D(tDiffuse, clamp(vUv + vec2( bStep.x,  bStep.y), 0.001, 0.999)).rgb;
+              vec3 sB = texture2D(tDiffuse, clamp(vUv + vec2(-bStep.x,  bStep.y), 0.001, 0.999)).rgb;
+              vec3 sC = texture2D(tDiffuse, clamp(vUv + vec2( bStep.x, -bStep.y), 0.001, 0.999)).rgb;
+              vec3 sD = texture2D(tDiffuse, clamp(vUv + vec2(-bStep.x, -bStep.y), 0.001, 0.999)).rgb;
+              vec3 bAvg = (sA + sB + sC + sD + col) * 0.2;
+              float bLum = dot(bAvg, vec3(0.2126, 0.7152, 0.0722));
+              float halation = smoothstep(0.62, 0.98, bLum);
+              col += bAvg * halation * 0.22;
 
-              // High-speed anime radial speed lines (スピード集中線) strictly in outer 15% corners above ~190 km/h
+              // 5. Delicate sunlit upper-sky atmospheric veil & soft camera-lens vignette
+              float topVeil = smoothstep(0.48, 1.0, vUv.y) * 0.065;
+              col = mix(col, vec3(0.95, 0.98, 1.0), topVeil);
+              vec2 vOff = vUv - 0.5;
+              col *= 1.0 - smoothstep(0.32, 0.98, dot(vOff, vOff) * 1.75) * 0.11;
+
+              // 6. Refined ultra-thin anime speed lines strictly in outer 13% corners above ~215 km/h
               if (uSpeedNorm > 0.02) {
                 vec2 dCenter = vUv - vec2(0.5, 0.52);
                 float rDist = length(vec2(dCenter.x * clamp(uAspect, 0.7, 1.4), dCenter.y * 1.15));
-                float outerMask = smoothstep(0.46, 0.76, rDist);
+                float outerMask = smoothstep(0.50, 0.78, rDist);
                 if (outerMask > 0.005) {
                   float ang = atan(dCenter.y, dCenter.x);
-                  float s1 = sin(ang * 44.0 + floor(uTime * 22.0) * 1.7);
-                  float s2 = sin(ang * 78.0 - floor(uTime * 28.0) * 2.3);
-                  float streak = smoothstep(0.78, 0.97, s1 * 0.55 + s2 * 0.45);
-                  float lineAlpha = streak * outerMask * uSpeedNorm * 0.42;
-                  col = mix(col, vec3(0.96, 0.98, 1.0), lineAlpha);
+                  float s1 = sin(ang * 64.0 + floor(uTime * 24.0) * 1.7);
+                  float s2 = sin(ang * 112.0 - floor(uTime * 30.0) * 2.3);
+                  float streak = smoothstep(0.86, 0.985, s1 * 0.55 + s2 * 0.45);
+                  float lineAlpha = streak * outerMask * uSpeedNorm * 0.26;
+                  col = mix(col, vec3(0.98, 0.99, 1.0), lineAlpha);
                 }
               }
               col = clamp(col, 0.0, 1.0);
@@ -20304,7 +20338,7 @@
     u.uResolution.value.set(_glBufSize.x || window.innerWidth, _glBufSize.y || window.innerHeight);
     u.uAnimeMode.value = (mode === 'ANIME') ? 1.0 : 0.0;
     const kmhNow = (state.speed || 0) * 3.6;
-    u.uSpeedNorm.value = (mode === 'ANIME') ? Math.max(0, Math.min(1, (kmhNow - 190) / 115)) : 0.0;
+    u.uSpeedNorm.value = (mode === 'ANIME') ? Math.max(0, Math.min(1, (kmhNow - 215) / 100)) : 0.0;
     if (isWireLike) {
       u.uCinemaStrength.value = 0.0;
       return;
