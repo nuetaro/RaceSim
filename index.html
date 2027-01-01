@@ -4163,6 +4163,7 @@
             <button type="button" class="ts-chip" data-val="0">WIRE</button>
             <button type="button" class="ts-chip" data-val="3">WIRE 隠線</button>
             <button type="button" class="ts-chip active" data-val="1">SHADED</button>
+            <button type="button" class="ts-chip" data-val="4">リアル</button>
           </div>
           <div class="ts-chip-group">
             <button type="button" class="ts-chip active" id="tsBgmTog">BGM: ON</button>
@@ -4401,6 +4402,7 @@
               <button type="button" class="start-opt" data-val="3">WIRE 隠線</button>
               <button type="button" class="start-opt" data-val="1">SHADED</button>
               <button type="button" class="start-opt" data-val="2">HYBRID</button>
+              <button type="button" class="start-opt" data-val="4">リアル</button>
             </div>
           </div>
 
@@ -5762,6 +5764,8 @@
   const isCompact = window.innerWidth <= 900;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCompact ? 1.5 : 2));
   renderer.setSize(Math.max(1, (document.getElementById('viewportWrap') || {}).clientWidth || window.innerWidth), Math.max(1, (document.getElementById('viewportWrap') || {}).clientHeight || window.innerHeight));
+  renderer.shadowMap.enabled = false;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x070b12);
@@ -5774,7 +5778,22 @@
 
   const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
   dirLight.position.set(360, 460, 240);
+  dirLight.castShadow = false;
+  const _shadowMapRes = isCompact ? 1024 : 2048;
+  dirLight.shadow.mapSize.set(_shadowMapRes, _shadowMapRes);
+  dirLight.shadow.camera.near = 10;
+  dirLight.shadow.camera.far = 680;
+  const _shadowHalfExtent = 96;
+  dirLight.shadow.camera.left = -_shadowHalfExtent;
+  dirLight.shadow.camera.right = _shadowHalfExtent;
+  dirLight.shadow.camera.top = _shadowHalfExtent;
+  dirLight.shadow.camera.bottom = -_shadowHalfExtent;
+  dirLight.shadow.bias = -0.00045;
+  dirLight.shadow.normalBias = 0.04;
+  dirLight.shadow.radius = 3.2;
   scene.add(dirLight);
+  scene.add(dirLight.target);
+  const _sunDirNorm = new THREE.Vector3(360, 460, 240).normalize();
 
   const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
   rimLight.position.set(-380, 160, -280);
@@ -5823,7 +5842,7 @@
     }
 
     mesh.material = wireMat;
-    renderItems.push({ mesh, wireMat, solidMat, edgeLine, alwaysEmissive: !!opts.alwaysEmissive, hideInWire: !!opts.hideInWire });
+    renderItems.push({ mesh, wireMat, solidMat, edgeLine, alwaysEmissive: !!opts.alwaysEmissive, hideInWire: !!opts.hideInWire, isRoadSurface: !!opts.isRoadSurface, matKind: opts.matKind || null });
     return mesh;
   }
 
@@ -5852,6 +5871,7 @@
   // ===== Helper: Add Wall Ribbon along a course =====
   function addWallRibbon(parent, sampler, len, segs, getOffsetFn, wallH, wireCol, solidCol, useBottom = false, skipFn = null) {
     const pos = [];
+    const uvs = [];
     const idx = [];
     for (let i = 0; i <= segs; i++) {
       const s = (i / segs) * len;
@@ -5861,6 +5881,8 @@
       const p0 = trackPointFor(sampler, s, off, baseExtra);
       const p1 = trackPointFor(sampler, s, off, baseExtra + wallH);
       pos.push(p0.px, p0.py, p0.pz, p1.px, p1.py, p1.pz);
+      const u = s * 0.25;
+      uvs.push(u, 0, u, 1);
     }
     for (let i = 0; i < segs; i++) {
       if (skipFn && skipFn(((i + 0.5) / segs) * len)) continue;
@@ -5869,10 +5891,11 @@
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
     const m = new THREE.Mesh(g);
-    registerMesh(m, wireCol, solidCol, { doubleSide: true, roughness: 0.72, edges: false });
+    registerMesh(m, wireCol, solidCol, { doubleSide: true, roughness: 0.62, metalness: 0.32, edges: false, matKind: 'guardrail' });
     parent.add(m);
   }
 
@@ -6233,7 +6256,8 @@
       roughness: 0.85,
       metalness: 0.05,
       edges: false,
-      wireOpacity: 0.78
+      wireOpacity: 0.78,
+      isRoadSurface: true
     });
     suzukaGroup.add(roadMesh);
 
@@ -6367,7 +6391,8 @@
         roughness: bk.rough,
         metalness: 0.02,
         edges: false,
-        wireOpacity: key === 'GRAVEL' ? 0.52 : key === 'GRASS' ? 0.36 : 0.44
+        wireOpacity: key === 'GRAVEL' ? 0.52 : key === 'GRASS' ? 0.36 : 0.44,
+        matKind: key === 'GRAVEL' ? 'gravel' : (key === 'GRASS' ? 'grass' : 'runoff')
       });
       suzukaGroup.add(mesh);
     });
@@ -6390,7 +6415,7 @@
     addWallRibbon(suzukaGroup, sampleSuzuka, SUZUKA_LEN, 1080, (t, s) => -t.halfWidth - getSuzukaRunoffProfile(s).leftWidth, 1.5, 0x34d399, 0xd1d5db);
 
     // Red/White Tyre Barrier Ribbons inside gravel trap perimeters
-    const tbPosRed = [], tbIdxRed = [], tbPosWht = [], tbIdxWht = [];
+    const tbPosRed = [], tbUvRed = [], tbIdxRed = [], tbPosWht = [], tbUvWht = [], tbIdxWht = [];
     tyreBarrierSegs.forEach((seg) => {
       const t0 = sampleSuzuka(seg.s0);
       const t1 = sampleSuzuka(seg.s1);
@@ -6402,27 +6427,31 @@
       const u1 = trackPointFor(sampleSuzuka, seg.s1, off1, 1.15);
       const isRed = Math.floor(seg.idx / 2) % 2 === 0;
       const pArr = isRed ? tbPosRed : tbPosWht;
+      const uvArr = isRed ? tbUvRed : tbUvWht;
       const iArr = isRed ? tbIdxRed : tbIdxWht;
       const base = pArr.length / 3;
       pArr.push(b0.px, b0.py, b0.pz, u0.px, u0.py, u0.pz, b1.px, b1.py, b1.pz, u1.px, u1.py, u1.pz);
+      uvArr.push(seg.s0 * 0.45, 0, seg.s0 * 0.45, 1, seg.s1 * 0.45, 0, seg.s1 * 0.45, 1);
       iArr.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
     });
     if (tbIdxRed.length > 0) {
       const gR = new THREE.BufferGeometry();
       gR.setAttribute('position', new THREE.Float32BufferAttribute(tbPosRed, 3));
+      gR.setAttribute('uv', new THREE.Float32BufferAttribute(tbUvRed, 2));
       gR.setIndex(tbIdxRed);
       gR.computeVertexNormals();
       const mR = new THREE.Mesh(gR);
-      registerMesh(mR, 0xef4444, 0xdc2626, { doubleSide: true, edges: false, wireOpacity: 0.72 });
+      registerMesh(mR, 0xef4444, 0xdc2626, { doubleSide: true, edges: false, wireOpacity: 0.72, matKind: 'tyre_barrier' });
       suzukaGroup.add(mR);
     }
     if (tbIdxWht.length > 0) {
       const gW = new THREE.BufferGeometry();
       gW.setAttribute('position', new THREE.Float32BufferAttribute(tbPosWht, 3));
+      gW.setAttribute('uv', new THREE.Float32BufferAttribute(tbUvWht, 2));
       gW.setIndex(tbIdxWht);
       gW.computeVertexNormals();
       const mW = new THREE.Mesh(gW);
-      registerMesh(mW, 0xf8fafc, 0xf1f5f9, { doubleSide: true, edges: false, wireOpacity: 0.65 });
+      registerMesh(mW, 0xf8fafc, 0xf1f5f9, { doubleSide: true, edges: false, wireOpacity: 0.65, matKind: 'tyre_barrier' });
       suzukaGroup.add(mW);
     }
 
@@ -6512,7 +6541,7 @@
       g.setIndex(ki);
       g.computeVertexNormals();
       const m = new THREE.Mesh(g);
-      registerMesh(m, wc, sc, { doubleSide: true, edges: false });
+      registerMesh(m, wc, sc, { doubleSide: true, edges: false, matKind: 'kerb' });
       suzukaGroup.add(m);
     });
 
@@ -6994,7 +7023,7 @@
     pondGeo.rotateX(-Math.PI / 2);
     const pond = new THREE.Mesh(pondGeo);
     pond.position.set(pondSample.x + pondSample.nx * -82, 0.25, pondSample.z + pondSample.nz * -82);
-    registerMesh(pond, 0x0ea5e9, 0x0c4a6e, { wireOpacity: 0.45, edges: false, roughness: 0.15, metalness: 0.65 });
+    registerMesh(pond, 0x0ea5e9, 0x0c4a6e, { wireOpacity: 0.45, edges: false, roughness: 0.15, metalness: 0.65, matKind: 'water' });
     suzukaGroup.add(pond);
 
     // 10. High-Polygon Unabridged Suzuka Trackside Environment (Grounded frame-by-frame in Super Formula Onboard & Aerial Flyover)
@@ -7680,7 +7709,7 @@
         const lk = new THREE.Mesh(lkGeo);
         lk.position.set(lkS.x + lkS.nx * 108, lkS.y - 1.5, lkS.z + lkS.nz * 108);
         lk.rotation.y = Math.atan2(lkS.tx, lkS.tz);
-        registerMesh(lk, 0x0ea5e9, 0x0c4a6e, { wireOpacity: 0.42, edges: false, roughness: 0.12, metalness: 0.70 });
+        registerMesh(lk, 0x0ea5e9, 0x0c4a6e, { wireOpacity: 0.42, edges: false, roughness: 0.12, metalness: 0.70, matKind: 'water' });
         suzukaGroup.add(lk);
       }
     }
@@ -7813,7 +7842,8 @@
       roughness: 0.85,
       metalness: 0.05,
       edges: false,
-      wireOpacity: 0.72
+      wireOpacity: 0.72,
+      isRoadSurface: true
     });
     ovalGroup.add(roadMesh);
 
@@ -7862,7 +7892,7 @@
     ovAGeo.setIndex(ovApronIdx);
     ovAGeo.computeVertexNormals();
     const ovAMesh = new THREE.Mesh(ovAGeo);
-    registerMesh(ovAMesh, 0x475569, 0x334155, { doubleSide: true, edges: false, wireOpacity: 0.45 });
+    registerMesh(ovAMesh, 0x475569, 0x334155, { doubleSide: true, edges: false, wireOpacity: 0.45, matKind: 'runoff' });
     ovalGroup.add(ovAMesh);
 
     const ovGGeo = new THREE.BufferGeometry();
@@ -7870,7 +7900,7 @@
     ovGGeo.setIndex(ovGrassIdx);
     ovGGeo.computeVertexNormals();
     const ovGMesh = new THREE.Mesh(ovGGeo);
-    registerMesh(ovGMesh, 0x16a34a, 0x2d5a34, { doubleSide: true, edges: false, wireOpacity: 0.36 });
+    registerMesh(ovGMesh, 0x16a34a, 0x2d5a34, { doubleSide: true, edges: false, wireOpacity: 0.36, matKind: 'grass' });
     ovalGroup.add(ovGMesh);
 
     addWallRibbon(ovalGroup, sampleOval, OVAL_LEN, segs, () => OVAL_HALF_W + 0.55, 2.2, 0xf43f5e, 0xd1d5db);
@@ -7951,7 +7981,7 @@
     roadGeo.computeVertexNormals();
     const roadMesh = new THREE.Mesh(roadGeo);
     registerMesh(roadMesh, 0x22d3ee, 0x262d38, {
-      doubleSide: true, roughness: 0.84, metalness: 0.05, edges: false, wireOpacity: 0.78
+      doubleSide: true, roughness: 0.84, metalness: 0.05, edges: false, wireOpacity: 0.78, isRoadSurface: true
     });
     testGroup.add(roadMesh);
 
@@ -8037,7 +8067,8 @@
       g.computeVertexNormals();
       const m = new THREE.Mesh(g);
       registerMesh(m, surfColors[k][0], surfColors[k][1], {
-        doubleSide: true, roughness: 0.94, metalness: 0.0, edges: false, wireOpacity: 0.55
+        doubleSide: true, roughness: 0.94, metalness: 0.0, edges: false, wireOpacity: 0.55,
+        matKind: k === 'GRAVEL' ? 'gravel' : (k === 'GRASS' ? 'grass' : 'runoff')
       });
       testGroup.add(m);
     });
@@ -8070,7 +8101,7 @@
       gg.setIndex(gIdx);
       gg.computeVertexNormals();
       const gm = new THREE.Mesh(gg);
-      registerMesh(gm, 0x0ea5e9, 0x94a3b8, { doubleSide: true, wireOpacity: 0.55, edgeColor: 0x38bdf8 });
+      registerMesh(gm, 0x0ea5e9, 0x94a3b8, { doubleSide: true, wireOpacity: 0.55, edgeColor: 0x38bdf8, matKind: 'guardrail' });
       testGroup.add(gm);
     });
 
@@ -8086,7 +8117,7 @@
       km.position.set(p.px, p.py, p.pz);
       km.rotation.y = Math.atan2(t.tx, t.tz);
       const isRed = i % 2 === 0;
-      registerMesh(km, isRed ? 0xf43f5e : 0xf8fafc, isRed ? 0xdc2626 : 0xe2e8f0, { edges: false, wireOpacity: 0.85 });
+      registerMesh(km, isRed ? 0xf43f5e : 0xf8fafc, isRed ? 0xdc2626 : 0xe2e8f0, { edges: false, wireOpacity: 0.85, matKind: 'kerb' });
       testGroup.add(km);
     }
 
@@ -9702,11 +9733,42 @@
       carTilt.add(hl);
       headlights.push(hl);
 
-      // Headlight beam cone (visible in Twilight / Night modes)
-      const beamMat = new THREE.MeshBasicMaterial({
-        color: 0xe0f2fe,
+      // Volumetric GLSL Headlight Beam Cone (Fresnel soft edge + inverse-square air scatter)
+      const beamMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uColor: { value: new THREE.Color(0xdbeafe) },
+          uOpacity: { value: 0.0 },
+          uTime: { value: 0.0 }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec3 vNormalV;
+          varying vec3 vViewDir;
+          void main() {
+            vUv = uv;
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vNormalV = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mvPos.xyz);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uColor;
+          uniform float uOpacity;
+          uniform float uTime;
+          varying vec2 vUv;
+          varying vec3 vNormalV;
+          varying vec3 vViewDir;
+          void main() {
+            float fresnel = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.75);
+            float along = pow(clamp(vUv.y, 0.0, 1.0), 1.65);
+            float dust = 0.86 + 0.14 * sin(vUv.y * 18.0 - uTime * 3.5 + vUv.x * 12.566);
+            float a = uOpacity * fresnel * along * dust;
+            if (a < 0.002) discard;
+            gl_FragColor = vec4(uColor * (0.9 + 0.4 * along), a);
+          }
+        `,
         transparent: true,
-        opacity: 0.0,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         side: THREE.DoubleSide
@@ -10093,24 +10155,218 @@
     skidGeo.attributes.position.needsUpdate = true;
   }
 
-  // Floor Sparks
+  // Procedural Particle Noise & Tangent-Space Normal Map Generators (Sparks & Smoke)
+  function _pHash2(x, y, seed) {
+    const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
+    return n - Math.floor(n);
+  }
+  function _pValNoise(u, v, period, seed) {
+    const x = u * period, y = v * period;
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const x0 = ((ix % period) + period) % period, x1 = (x0 + 1) % period;
+    const y0 = ((iy % period) + period) % period, y1 = (y0 + 1) % period;
+    const n00 = _pHash2(x0, y0, seed), n10 = _pHash2(x1, y0, seed);
+    const n01 = _pHash2(x0, y1, seed), n11 = _pHash2(x1, y1, seed);
+    return (n00 + (n10 - n00) * sx) + ((n01 + (n11 - n01) * sx) - (n00 + (n10 - n00) * sx)) * sy;
+  }
+  function _pFbm(u, v, baseP, oct, seed) {
+    let sum = 0, amp = 0.5, norm = 0, p = baseP;
+    for (let o = 0; o < oct; o++) {
+      sum += _pValNoise(u, v, p, seed + o * 29) * amp;
+      norm += amp; amp *= 0.5; p *= 2;
+    }
+    return sum / norm;
+  }
+  function _makeSparkNormalTextures() {
+    const w = 128, h = 128;
+    const cc = document.createElement('canvas'); cc.width = w; cc.height = h;
+    const cctx = cc.getContext('2d');
+    const cImg = cctx.createImageData(w, h);
+    const cd = cImg.data;
+    const nc = document.createElement('canvas'); nc.width = w; nc.height = h;
+    const nctx = nc.getContext('2d');
+    const nImg = nctx.createImageData(w, h);
+    const nd = nImg.data;
+    const hMap = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const v = y / (h - 1);
+      const dv = (v - 0.5) * 2.0;
+      for (let x = 0; x < w; x++) {
+        const u = x / (w - 1);
+        const du = (u - 0.5) * 2.0;
+        const streakMask = Math.max(0, 1.0 - du * du * 3.8) * Math.max(0, 1.0 - dv * dv * 1.15);
+        const core = Math.pow(Math.max(0, 1.0 - Math.hypot(du * 1.9, (v - 0.72) * 1.55)), 1.7);
+        const plasma = _pFbm(u * 2.0, v * 0.7, 6, 3, 613);
+        const alpha = Math.max(0, Math.min(1, (streakMask * (0.68 + plasma * 0.55) + core * 0.65)));
+        const idx = (y * w + x) * 4;
+        const hot = Math.max(0, Math.min(1, core * 0.9 + streakMask * 0.35));
+        cd[idx]     = 255;
+        cd[idx + 1] = Math.round(155 + hot * 100);
+        cd[idx + 2] = Math.round(28 + hot * 215);
+        cd[idx + 3] = Math.round(alpha * 255);
+        // Cylindrical molten-filament height + plasma ridges for tangent-space normal map
+        const cyl = Math.sqrt(Math.max(0, 1.0 - Math.min(1, du * du * 1.8)));
+        hMap[y * w + x] = (cyl * 0.62 + plasma * 0.38) * streakMask;
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      const ym = Math.max(0, y - 1), yp = Math.min(h - 1, y + 1);
+      for (let x = 0; x < w; x++) {
+        const xm = Math.max(0, x - 1), xp = Math.min(w - 1, x + 1);
+        const dx = (hMap[y * w + xp] - hMap[y * w + xm]) * 3.2;
+        const dy = (hMap[yp * w + x] - hMap[ym * w + x]) * 2.4;
+        let nx = -dx, ny = -dy, nz = 1.0;
+        const inv = 1.0 / Math.hypot(nx, ny, nz);
+        nx *= inv; ny *= inv; nz *= inv;
+        const idx = (y * w + x) * 4;
+        nd[idx]     = Math.round((nx * 0.5 + 0.5) * 255);
+        nd[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+        nd[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        nd[idx + 3] = 255;
+      }
+    }
+    cctx.putImageData(cImg, 0, 0);
+    nctx.putImageData(nImg, 0, 0);
+    const map = new THREE.CanvasTexture(cc);
+    const normalMap = new THREE.CanvasTexture(nc);
+    map.needsUpdate = true; normalMap.needsUpdate = true;
+    return { map, normalMap };
+  }
+  function _makeSmokeNormalTextures() {
+    const s = 128;
+    const cc = document.createElement('canvas'); cc.width = s; cc.height = s;
+    const cctx = cc.getContext('2d');
+    const cImg = cctx.createImageData(s, s);
+    const cd = cImg.data;
+    const nc = document.createElement('canvas'); nc.width = s; nc.height = s;
+    const nctx = nc.getContext('2d');
+    const nImg = nctx.createImageData(s, s);
+    const nd = nImg.data;
+    const hMap = new Float32Array(s * s);
+    for (let y = 0; y < s; y++) {
+      const v = y / (s - 1);
+      const dy0 = (v - 0.5) * 2.0;
+      for (let x = 0; x < s; x++) {
+        const u = x / (s - 1);
+        const dx0 = (u - 0.5) * 2.0;
+        const r = Math.hypot(dx0, dy0);
+        const radial = Math.max(0, 1.0 - r);
+        const soft = radial * radial * (3.0 - 2.0 * radial);
+        const billow = _pFbm(u, v, 4, 4, 709);
+        const detail = _pFbm(u + 0.27, v + 0.41, 10, 3, 761);
+        const density = Math.max(0, Math.min(1, soft * (0.58 + billow * 0.62 + (detail - 0.5) * 0.28)));
+        const idx = (y * s + x) * 4;
+        const shade = Math.round(212 + (billow - 0.45) * 46);
+        cd[idx]     = Math.max(170, Math.min(252, shade));
+        cd[idx + 1] = Math.max(175, Math.min(254, shade + 3));
+        cd[idx + 2] = Math.max(182, Math.min(255, shade + 8));
+        cd[idx + 3] = Math.round(Math.pow(density, 0.9) * 235);
+        // Volumetric heightfield for FBM cloud billows
+        hMap[y * s + x] = soft * (0.65 + billow * 0.55 + detail * 0.25);
+      }
+    }
+    for (let y = 0; y < s; y++) {
+      const ym = Math.max(0, y - 1), yp = Math.min(s - 1, y + 1);
+      const dy0 = (y / (s - 1) - 0.5) * 2.0;
+      for (let x = 0; x < s; x++) {
+        const xm = Math.max(0, x - 1), xp = Math.min(s - 1, x + 1);
+        const dx0 = (x / (s - 1) - 0.5) * 2.0;
+        const r2 = Math.min(0.95, dx0 * dx0 + dy0 * dy0);
+        // Combine 3D spherical dome normal + billowing FBM height gradients
+        const domeX = dx0 * 0.72;
+        const domeY = -dy0 * 0.72;
+        const domeZ = Math.sqrt(Math.max(0.08, 1.0 - r2));
+        const gx = (hMap[y * s + xp] - hMap[y * s + xm]) * 3.8;
+        const gy = (hMap[yp * s + x] - hMap[ym * s + x]) * 3.8;
+        let nx = domeX - gx;
+        let ny = domeY + gy;
+        let nz = domeZ;
+        const inv = 1.0 / Math.hypot(nx, ny, nz);
+        nx *= inv; ny *= inv; nz *= inv;
+        const idx = (y * s + x) * 4;
+        nd[idx]     = Math.round((nx * 0.5 + 0.5) * 255);
+        nd[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+        nd[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        nd[idx + 3] = 255;
+      }
+    }
+    cctx.putImageData(cImg, 0, 0);
+    nctx.putImageData(nImg, 0, 0);
+    const map = new THREE.CanvasTexture(cc);
+    const normalMap = new THREE.CanvasTexture(nc);
+    map.needsUpdate = true; normalMap.needsUpdate = true;
+    return { map, normalMap };
+  }
+  function _makeCrossedStreakGeo(width, length) {
+    const hw = width * 0.5, hl = length * 0.5;
+    // Two orthogonal planes along local Z axis so streaks are visible from every angle (including 4-split)
+    const positions = new Float32Array([
+      // Horizontal quad (XZ plane, normal +Y)
+      -hw, 0, -hl,   hw, 0, -hl,   hw, 0,  hl,
+      -hw, 0, -hl,   hw, 0,  hl,  -hw, 0,  hl,
+      // Vertical quad (YZ plane, normal +X)
+      0, -hw, -hl,   0,  hw, -hl,  0,  hw,  hl,
+      0, -hw, -hl,   0,  hw,  hl,  0, -hw,  hl
+    ]);
+    const normals = new Float32Array([
+      0, 1, 0,  0, 1, 0,  0, 1, 0,  0, 1, 0,  0, 1, 0,  0, 1, 0,
+      1, 0, 0,  1, 0, 0,  1, 0, 0,  1, 0, 0,  1, 0, 0,  1, 0, 0
+    ]);
+    const uvs = new Float32Array([
+      0, 0,  1, 0,  1, 1,  0, 0,  1, 1,  0, 1,
+      0, 0,  1, 0,  1, 1,  0, 0,  1, 1,  0, 1
+    ]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    return geo;
+  }
+
+  const _pDummy = new THREE.Object3D();
+  const _pVelVec = new THREE.Vector3();
+  const _pZAxis = new THREE.Vector3(0, 0, 1);
+  const _pHideMat = new THREE.Matrix4().makeScale(0, 0, 0);
+
+  // Floor Sparks (Normal-Mapped Velocity-Aligned InstancedMesh, 1 draw call, zero GC)
   const MAX_SPARKS = 90;
   const sparkPosArr = new Float32Array(MAX_SPARKS * 3);
-  const sparkVel = Array.from({ length: MAX_SPARKS }, () => ({ x: 0, y: 0, z: 0, life: 0 }));
-  const sparkGeo = new THREE.BufferGeometry();
-  sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPosArr, 3));
-  const sparkPoints = new THREE.Points(
-    sparkGeo,
-    new THREE.PointsMaterial({ color: 0xffb703, size: 0.24, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false })
-  );
-  sparkPoints.frustumCulled = false;
-  scene.add(sparkPoints);
+  for (let i = 0; i < MAX_SPARKS; i++) sparkPosArr[i * 3 + 1] = -9999;
+  const sparkVel = Array.from({ length: MAX_SPARKS }, () => ({ x: 0, y: 0, z: 0, life: 0, maxLife: 0.25 }));
+  const _sparkTex = _makeSparkNormalTextures();
+  const sparkGeo = _makeCrossedStreakGeo(0.11, 0.56);
+  const sparkMat = new THREE.MeshStandardMaterial({
+    color: 0xffd166,
+    map: _sparkTex.map,
+    normalMap: _sparkTex.normalMap,
+    normalScale: new THREE.Vector2(1.45, 1.45),
+    emissive: new THREE.Color(0xff7b00),
+    emissiveMap: _sparkTex.map,
+    emissiveIntensity: 2.35,
+    roughness: 0.22,
+    metalness: 0.78,
+    transparent: true,
+    opacity: 0.96,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const sparkInstMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, MAX_SPARKS);
+  for (let i = 0; i < MAX_SPARKS; i++) sparkInstMesh.setMatrixAt(i, _pHideMat);
+  sparkInstMesh.instanceMatrix.needsUpdate = true;
+  sparkInstMesh.frustumCulled = false;
+  sparkInstMesh.renderOrder = 4;
+  scene.add(sparkInstMesh);
+  const sparkPoints = sparkInstMesh;
   let sparkHead = 0;
 
   function emitSparks(origin, backDir, upDir, rightDir, count) {
     for (let i = 0; i < count; i++) {
-      const sp = sparkVel[sparkHead % MAX_SPARKS];
-      const idx = (sparkHead % MAX_SPARKS) * 3;
+      const slot = sparkHead % MAX_SPARKS;
+      const sp = sparkVel[slot];
+      const idx = slot * 3;
       sparkHead++;
       const spreadR = (Math.random() - 0.5) * 1.1;
       const spreadU = 0.8 + Math.random() * 2.4;
@@ -10121,9 +10377,9 @@
       sp.x = backDir.x * backSpd + rightDir.x * spreadR * 3.5;
       sp.y = upDir.y * spreadU;
       sp.z = backDir.z * backSpd + rightDir.z * spreadR * 3.5;
-      sp.life = 0.16 + Math.random() * 0.22;
+      sp.maxLife = 0.16 + Math.random() * 0.22;
+      sp.life = sp.maxLife;
     }
-    sparkGeo.attributes.position.needsUpdate = true;
   }
 
   // Gravel Dust
@@ -10156,36 +10412,75 @@
     dustGeo.attributes.position.needsUpdate = true;
   }
 
-  // Zero-GC Tire Smoke Pool (high slip / brake lockup on asphalt)
+  // Zero-GC Normal-Mapped Volumetric Tire Smoke Pool (per-camera billboard InstancedMesh, 1 draw call)
   const MAX_SMOKE = 80;
   const smokePosArr = new Float32Array(MAX_SMOKE * 3);
   for (let i = 0; i < MAX_SMOKE; i++) smokePosArr[i * 3 + 1] = -9999;
-  const smokeVel = Array.from({ length: MAX_SMOKE }, () => ({ x: 0, y: 0, z: 0, life: 0 }));
-  const smokeGeo = new THREE.BufferGeometry();
-  smokeGeo.setAttribute('position', new THREE.BufferAttribute(smokePosArr, 3));
-  const smokePoints = new THREE.Points(
-    smokeGeo,
-    new THREE.PointsMaterial({ color: 0xe2e8f0, size: 1.35, transparent: true, opacity: 0.38, depthWrite: false })
-  );
-  smokePoints.frustumCulled = false;
-  scene.add(smokePoints);
+  const smokeVel = Array.from({ length: MAX_SMOKE }, () => ({ x: 0, y: 0, z: 0, life: 0, maxLife: 0.65, rot: 0, rotVel: 0, baseScale: 1.0 }));
+  const _smokeTex = _makeSmokeNormalTextures();
+  const smokeGeo = new THREE.PlaneGeometry(1, 1);
+  const smokeMat = new THREE.MeshStandardMaterial({
+    color: 0xe6edf5,
+    map: _smokeTex.map,
+    normalMap: _smokeTex.normalMap,
+    normalScale: new THREE.Vector2(1.55, 1.55),
+    roughness: 0.92,
+    metalness: 0.0,
+    transparent: true,
+    opacity: 0.64,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const smokeInstMesh = new THREE.InstancedMesh(smokeGeo, smokeMat, MAX_SMOKE);
+  for (let i = 0; i < MAX_SMOKE; i++) smokeInstMesh.setMatrixAt(i, _pHideMat);
+  smokeInstMesh.instanceMatrix.needsUpdate = true;
+  smokeInstMesh.frustumCulled = false;
+  smokeInstMesh.renderOrder = 3;
+  let _activeSmokeCount = 0;
+  smokeInstMesh.onBeforeRender = function(_r, _sc, cam) {
+    if (_activeSmokeCount <= 0 || !cam) return;
+    for (let i = 0; i < MAX_SMOKE; i++) {
+      const sm = smokeVel[i];
+      if (sm.life > 0) {
+        const idx = i * 3;
+        const t = 1.0 - (sm.life / Math.max(0.01, sm.maxLife));
+        const fadeOut = sm.life < 0.14 ? (sm.life / 0.14) : 1.0;
+        const sc = sm.baseScale * (0.78 + t * 1.55) * (0.45 + 0.55 * fadeOut);
+        _pDummy.position.set(smokePosArr[idx], smokePosArr[idx + 1], smokePosArr[idx + 2]);
+        _pDummy.quaternion.copy(cam.quaternion);
+        _pDummy.rotateZ(sm.rot);
+        _pDummy.scale.set(sc, sc, sc);
+        _pDummy.updateMatrix();
+        smokeInstMesh.setMatrixAt(i, _pDummy.matrix);
+      } else {
+        smokeInstMesh.setMatrixAt(i, _pHideMat);
+      }
+    }
+    smokeInstMesh.instanceMatrix.needsUpdate = true;
+  };
+  scene.add(smokeInstMesh);
+  const smokePoints = smokeInstMesh;
   let smokeHead = 0;
 
   function emitTireSmoke(origin, backDir, rightDir, count) {
     for (let i = 0; i < count; i++) {
-      const sm = smokeVel[smokeHead % MAX_SMOKE];
-      const idx = (smokeHead % MAX_SMOKE) * 3;
+      const slot = smokeHead % MAX_SMOKE;
+      const sm = smokeVel[slot];
+      const idx = slot * 3;
       smokeHead++;
       const sideSign = (smokeHead % 2 === 0) ? 0.85 : -0.85;
       smokePosArr[idx]     = origin.x + rightDir.x * sideSign + (Math.random() - 0.5) * 0.35;
-      smokePosArr[idx + 1] = origin.y + 0.18;
+      smokePosArr[idx + 1] = origin.y + 0.24;
       smokePosArr[idx + 2] = origin.z + rightDir.z * sideSign + (Math.random() - 0.5) * 0.35;
       sm.x = backDir.x * (1.8 + Math.random() * 3.0) + (Math.random() - 0.5) * 1.4;
-      sm.y = 0.9 + Math.random() * 1.4;
+      sm.y = 0.95 + Math.random() * 1.35;
       sm.z = backDir.z * (1.8 + Math.random() * 3.0) + (Math.random() - 0.5) * 1.4;
-      sm.life = 0.42 + Math.random() * 0.38;
+      sm.maxLife = 0.48 + Math.random() * 0.42;
+      sm.life = sm.maxLife;
+      sm.rot = Math.random() * Math.PI * 2;
+      sm.rotVel = (Math.random() - 0.5) * 2.2;
+      sm.baseScale = 0.95 + Math.random() * 0.55;
     }
-    smokeGeo.attributes.position.needsUpdate = true;
   }
 
   function stepParticles(dt) {
@@ -10197,16 +10492,31 @@
         const idx = i * 3;
         if (sp.life <= 0) {
           sparkPosArr[idx + 1] = -9999;
+          sparkInstMesh.setMatrixAt(i, _pHideMat);
         } else {
           sp.y -= 9.8 * dt;
           sparkPosArr[idx]     += sp.x * dt;
           sparkPosArr[idx + 1] += sp.y * dt;
           sparkPosArr[idx + 2] += sp.z * dt;
+          const lifeRatio = Math.max(0.15, sp.life / Math.max(0.01, sp.maxLife));
+          const spd = Math.hypot(sp.x, sp.y, sp.z);
+          _pDummy.position.set(sparkPosArr[idx], sparkPosArr[idx + 1], sparkPosArr[idx + 2]);
+          if (spd > 0.05) {
+            _pVelVec.set(sp.x / spd, sp.y / spd, sp.z / spd);
+            _pDummy.quaternion.setFromUnitVectors(_pZAxis, _pVelVec);
+          } else {
+            _pDummy.quaternion.identity();
+          }
+          const lenScale = Math.max(0.55, Math.min(2.2, (spd * 0.085) * lifeRatio));
+          const wScale = 0.65 + 0.55 * lifeRatio;
+          _pDummy.scale.set(wScale, wScale, lenScale);
+          _pDummy.updateMatrix();
+          sparkInstMesh.setMatrixAt(i, _pDummy.matrix);
         }
         sDirty = true;
       }
     }
-    if (sDirty) sparkGeo.attributes.position.needsUpdate = true;
+    if (sDirty) sparkInstMesh.instanceMatrix.needsUpdate = true;
 
     let dDirty = false;
     for (let i = 0; i < MAX_DUST; i++) {
@@ -10226,7 +10536,9 @@
       }
     }
     if (dDirty) dustGeo.attributes.position.needsUpdate = true;
-    let smDirty = false;
+
+    let smActive = 0;
+    let smHadChanges = false;
     for (let i = 0; i < MAX_SMOKE; i++) {
       const sm = smokeVel[i];
       if (sm.life > 0) {
@@ -10234,16 +10546,22 @@
         const idx = i * 3;
         if (sm.life <= 0) {
           smokePosArr[idx + 1] = -9999;
+          smokeInstMesh.setMatrixAt(i, _pHideMat);
+          smHadChanges = true;
         } else {
           sm.x *= 0.95; sm.z *= 0.95;
           smokePosArr[idx]     += sm.x * dt;
           smokePosArr[idx + 1] += sm.y * dt;
           smokePosArr[idx + 2] += sm.z * dt;
+          sm.rot += sm.rotVel * dt;
+          smActive++;
         }
-        smDirty = true;
       }
     }
-    if (smDirty) smokeGeo.attributes.position.needsUpdate = true;
+    _activeSmokeCount = smActive;
+    if (smActive === 0 && smHadChanges) {
+      smokeInstMesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   // ===== Lightweight Rival GT500 Cars (3 cars) + Best-Lap Ghost Car =====
@@ -10856,19 +11174,1020 @@
   }
 
   // ===== Render Mode & Time-of-Day Lighting Management =====
-  const RENDER_MODES = ['WIRE', 'SHADED', 'HYBRID', 'WIRE_HLR'];
+  const RENDER_MODES = ['WIRE', 'SHADED', 'HYBRID', 'WIRE_HLR', 'REAL'];
   const RENDER_BTN_LABELS = {
     WIRE: 'WIRE',
     SHADED: 'SHADED',
     HYBRID: 'HYBRID',
-    WIRE_HLR: 'WIRE 隠線'
+    WIRE_HLR: 'WIRE 隠線',
+    REAL: 'リアル'
   };
   const RENDER_LABELS = {
     WIRE: 'WIREFRAME MODE',
     SHADED: 'FLAT POLYGON MODE',
     HYBRID: 'HYBRID WIRE + SOLID',
-    WIRE_HLR: 'HIDDEN-LINE WIREFRAME (隠線消去)'
+    WIRE_HLR: 'HIDDEN-LINE WIREFRAME (隠線消去)',
+    REAL: 'REAL MODE (POLYGON SHADE + PROCEDURAL NOISE)'
   };
+
+  // ===== Procedural Noise Engine for REAL Mode (Seamless Tileable FBM Textures + Sky Dome) =====
+  let _realAssets = null;
+  function _hash2(ix, iy, seed) {
+    let n = (ix * 374761393 + iy * 668265263 + seed * 1442695041) | 0;
+    n = (n ^ (n >>> 13)) * 1274126177;
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  }
+  function _tileValueNoise(u, v, period, seed) {
+    const x = u * period;
+    const y = v * period;
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const x0 = ((ix % period) + period) % period;
+    const x1 = (x0 + 1) % period;
+    const y0 = ((iy % period) + period) % period;
+    const y1 = (y0 + 1) % period;
+    const n00 = _hash2(x0, y0, seed);
+    const n10 = _hash2(x1, y0, seed);
+    const n01 = _hash2(x0, y1, seed);
+    const n11 = _hash2(x1, y1, seed);
+    const nx0 = n00 + (n10 - n00) * sx;
+    const nx1 = n01 + (n11 - n01) * sx;
+    return nx0 + (nx1 - nx0) * sy;
+  }
+  function _tileFbm(u, v, basePeriod, octaves, seed) {
+    let sum = 0, amp = 0.5, norm = 0, p = basePeriod;
+    for (let o = 0; o < octaves; o++) {
+      sum += _tileValueNoise(u, v, p, seed + o * 31) * amp;
+      norm += amp;
+      amp *= 0.5;
+      p *= 2;
+    }
+    return sum / norm;
+  }
+  function _makeNoiseTexture(size, kind, repeatX = 1, repeatY = 1) {
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const i = (y * size + x) * 4;
+        if (kind === 'ground') {
+          const f1 = _tileFbm(u, v, 6, 4, 11);
+          const f2 = _tileFbm(u, v, 24, 3, 47);
+          const stripe = Math.sin(u * Math.PI * 12) * 0.035;
+          const m = Math.max(0.55, Math.min(1.22, 0.78 + (f1 - 0.5) * 0.52 + (f2 - 0.5) * 0.28 + stripe));
+          d[i]     = Math.min(255, Math.round(186 * m));
+          d[i + 1] = Math.min(255, Math.round(224 * m));
+          d[i + 2] = Math.min(255, Math.round(176 * m));
+          d[i + 3] = 255;
+        } else if (kind === 'asphalt') {
+          const coarse = _tileFbm(u, v, 8, 3, 73);
+          const grain = _tileValueNoise(u, v, 64, 101);
+          const m = 0.80 + (coarse - 0.5) * 0.24 + (grain - 0.5) * 0.24;
+          const val = Math.max(120, Math.min(248, Math.round(208 * m)));
+          d[i] = val; d[i + 1] = val; d[i + 2] = Math.min(255, val + 4); d[i + 3] = 255;
+        } else if (kind === 'organic') {
+          const f1 = _tileFbm(u, v, 5, 4, 137);
+          const f2 = _tileFbm(u, v, 20, 2, 193);
+          const m = 0.76 + (f1 - 0.5) * 0.46 + (f2 - 0.5) * 0.26;
+          d[i]     = Math.max(95, Math.min(250, Math.round(205 * m)));
+          d[i + 1] = Math.max(105, Math.min(255, Math.round(222 * m)));
+          d[i + 2] = Math.max(90, Math.min(245, Math.round(196 * m)));
+          d[i + 3] = 255;
+        } else {
+          // Architectural concrete / barrier subtle micro-noise
+          const f1 = _tileFbm(u, v, 8, 3, 211);
+          const grain = _tileValueNoise(u, v, 48, 257);
+          const val = Math.max(145, Math.min(250, Math.round(218 * (0.86 + (f1 - 0.5) * 0.22 + (grain - 0.5) * 0.14))));
+          d[i] = val; d[i + 1] = val; d[i + 2] = val; d[i + 3] = 255;
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.needsUpdate = true;
+    return tex;
+  }
+  function _makeSkyNoiseTexture(tod) {
+    const w = 512, h = 256;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(w, h);
+    const d = img.data;
+    for (let y = 0; y < h; y++) {
+      const v = y / (h - 1); // 0 = zenith, 0.5 = horizon, 1 = nadir
+      const elev = Math.max(0, 1 - v * 2.0); // 1 at zenith -> 0 at horizon
+      for (let x = 0; x < w; x++) {
+        const u = x / w;
+        const i = (y * w + x) * 4;
+        const cloud = _tileFbm(u, v * 1.4, 6, 4, 307);
+        const wisp = _tileFbm(u + 0.3, v * 2.2, 12, 3, 409);
+        const cMask = Math.max(0, Math.min(1, ((cloud * 0.72 + wisp * 0.28) - 0.44) * 2.6)) * Math.sin(Math.min(1, elev * 1.35) * Math.PI);
+        let r, g, b;
+        if (tod === 'DAY') {
+          r = 165 - elev * 118;
+          g = 212 - elev * 86;
+          b = 248 - elev * 24;
+          r = r + (252 - r) * cMask * 0.85;
+          g = g + (253 - g) * cMask * 0.85;
+          b = b + (255 - b) * cMask * 0.85;
+        } else if (tod === 'TWILIGHT') {
+          r = 218 - elev * 188;
+          g = 112 - elev * 88;
+          b = 116 - elev * 46;
+          r = r + (255 - r) * cMask * 0.72;
+          g = g + (178 - g) * cMask * 0.65;
+          b = b + (135 - b) * cMask * 0.55;
+        } else {
+          r = 12 - elev * 8;
+          g = 20 - elev * 12;
+          b = 42 - elev * 22;
+          r = r + (46 - r) * cMask * 0.55;
+          g = g + (64 - g) * cMask * 0.55;
+          b = b + (96 - b) * cMask * 0.60;
+          // Crisp procedural stars in upper night sky
+          if (elev > 0.14 && _hash2(x, y, 777) > 0.9965) {
+            const st = 175 + Math.round(_hash2(x, y, 888) * 80);
+            r = st; g = st; b = Math.min(255, st + 12);
+          }
+        }
+        d[i]     = Math.max(0, Math.min(255, Math.round(r)));
+        d[i + 1] = Math.max(0, Math.min(255, Math.round(g)));
+        d[i + 2] = Math.max(0, Math.min(255, Math.round(b)));
+        d[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    return tex;
+  }
+  function _ensureWorldPlanarUVs(mesh, scale = 0.045) {
+    const geo = mesh && mesh.geometry;
+    if (!geo || !geo.attributes || !geo.attributes.position || geo.attributes.uv) return;
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    const pos = geo.attributes.position;
+    const norm = geo.attributes.normal;
+    const uvs = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+      const nx = norm ? Math.abs(norm.getX(i)) : 0;
+      const ny = norm ? Math.abs(norm.getY(i)) : 1;
+      const nz = norm ? Math.abs(norm.getZ(i)) : 0;
+      if (ny >= nx && ny >= nz) {
+        uvs[i * 2] = px * scale;
+        uvs[i * 2 + 1] = pz * scale;
+      } else if (nx >= nz) {
+        uvs[i * 2] = pz * scale;
+        uvs[i * 2 + 1] = py * scale;
+      } else {
+        uvs[i * 2] = px * scale;
+        uvs[i * 2 + 1] = py * scale;
+      }
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  }
+  function _isVehicleMesh(mesh) {
+    let cur = mesh;
+    while (cur) {
+      if ((typeof carRoot !== 'undefined' && cur === carRoot) ||
+          (typeof rivalsGroup !== 'undefined' && cur === rivalsGroup) ||
+          (typeof ghostCarMesh !== 'undefined' && cur === ghostCarMesh)) return true;
+      cur = cur.parent;
+    }
+    return false;
+  }
+  function _ensureUV2ForAO(mesh, mode = 'copy') {
+    const geo = mesh && mesh.geometry;
+    if (!geo || !geo.attributes || !geo.attributes.position) return;
+    if (geo.attributes.uv2 && geo.userData && geo.userData._aoMode === mode) return;
+    if (mode === 'height') {
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      const bb = geo.boundingBox;
+      const minY = bb ? bb.min.y : 0;
+      const spanY = Math.max(0.05, bb ? (bb.max.y - bb.min.y) : 1.0);
+      const pos = geo.attributes.position;
+      const uv2 = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+        uv2[i * 2] = (px + pz) * 0.12;
+        uv2[i * 2 + 1] = Math.max(0, Math.min(1, (py - minY) / spanY));
+      }
+      geo.setAttribute('uv2', new THREE.BufferAttribute(uv2, 2));
+    } else if (geo.attributes.uv) {
+      geo.setAttribute('uv2', geo.attributes.uv.clone());
+    }
+    geo.userData = geo.userData || {};
+    geo.userData._aoMode = mode;
+  }
+  function _makeNormalMapFromHeight(size, heightFn, strength = 2.6, repeatX = 1, repeatY = 1) {
+    const hBuf = new Float32Array(size * size);
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        hBuf[y * size + x] = heightFn(x / size, v);
+      }
+    }
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    for (let y = 0; y < size; y++) {
+      const ym = (y - 1 + size) % size;
+      const yp = (y + 1) % size;
+      for (let x = 0; x < size; x++) {
+        const xm = (x - 1 + size) % size;
+        const xp = (x + 1) % size;
+        const dx = (hBuf[y * size + xp] - hBuf[y * size + xm]) * strength;
+        const dy = (hBuf[yp * size + x] - hBuf[ym * size + x]) * strength;
+        let nx = -dx, ny = -dy, nz = 1.0;
+        const inv = 1.0 / Math.hypot(nx, ny, nz);
+        nx *= inv; ny *= inv; nz *= inv;
+        const i = (y * size + x) * 4;
+        d[i]     = Math.round((nx * 0.5 + 0.5) * 255);
+        d[i + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+        d[i + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        d[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    if (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) {
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    }
+    tex.needsUpdate = true;
+    return tex;
+  }
+  function _makeSuzukaAlbedoTex(size, pixelFn, repeatX = 1, repeatY = 1) {
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    const out = [200, 200, 200];
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        pixelFn(x / size, v, out);
+        const i = (y * size + x) * 4;
+        d[i]     = Math.max(0, Math.min(255, Math.round(out[0])));
+        d[i + 1] = Math.max(0, Math.min(255, Math.round(out[1])));
+        d[i + 2] = Math.max(0, Math.min(255, Math.round(out[2])));
+        d[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    if (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) {
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    }
+    tex.needsUpdate = true;
+    return tex;
+  }
+  function ensureRealModeAssets() {
+    if (_realAssets) return _realAssets;
+    const groundTex = _makeNoiseTexture(256, 'ground', 85, 85);
+    const asphaltTex = _makeNoiseTexture(256, 'asphalt', 1, 1);
+    const organicTex = _makeNoiseTexture(192, 'organic', 1, 1);
+    const concreteTex = _makeNoiseTexture(192, 'concrete', 1, 1);
+
+    // Suzuka-video-faithful procedural Albedo textures (referenced from SF onboard & aerial footage)
+    const gravelTex = _makeSuzukaAlbedoTex(256, (u, v, out) => {
+      const rake = Math.sin(v * Math.PI * 10) * 0.085;
+      const peb  = _tileValueNoise(u, v, 64, 601);
+      const clmp = _tileFbm(u, v, 12, 3, 619);
+      const m = 0.84 + rake + (clmp - 0.5) * 0.24 + (peb - 0.5) * 0.22;
+      out[0] = 232 * m; out[1] = 214 * m; out[2] = 182 * m;
+    }, 1, 1);
+    const grassTex = _makeSuzukaAlbedoTex(256, (u, v, out) => {
+      const mow   = Math.sin(u * Math.PI * 6) * 0.055;
+      const patch = _tileFbm(u, v, 8, 4, 641);
+      const blade = _tileValueNoise(u, v, 64, 653);
+      const m = 0.82 + mow + (patch - 0.5) * 0.34 + (blade - 0.5) * 0.18;
+      out[0] = 175 * m; out[1] = 228 * m; out[2] = 160 * m;
+    }, 1, 1);
+    const runoffTex = _makeSuzukaAlbedoTex(256, (u, v, out) => {
+      // Weathered Suzuka runoff apron + subtle emerald-green anti-slip paint/turf tone & expansion seams
+      const f1 = _tileFbm(u, v, 8, 3, 673);
+      const grit = _tileValueNoise(u, v, 56, 683);
+      const seam = (Math.abs(((u * 2) % 1) - 0.5) < 0.012 || Math.abs(((v * 2) % 1) - 0.5) < 0.012) ? -0.14 : 0;
+      const m = 0.86 + (f1 - 0.5) * 0.22 + (grit - 0.5) * 0.18 + seam;
+      out[0] = 198 * m; out[1] = 216 * m; out[2] = 210 * m;
+    }, 1, 1);
+    const kerbTex = _makeSuzukaAlbedoTex(192, (u, v, out) => {
+      // Serrated concrete rumble blocks + dark tyre rubber scuff streaks
+      const groove = Math.sin(u * Math.PI * 12) * 0.07;
+      const scuff = _tileFbm(u * 0.5, v * 2.0, 6, 3, 701);
+      const darkScuff = scuff > 0.62 ? (scuff - 0.62) * 0.65 : 0;
+      const m = Math.max(0.55, 0.94 + groove - darkScuff);
+      out[0] = 238 * m; out[1] = 236 * m; out[2] = 232 * m;
+    }, 1, 1);
+    const guardrailTex = _makeSuzukaAlbedoTex(192, (u, v, out) => {
+      // 3-beam galvanized corrugated Armco steel + periodic post shadow
+      const wBeam = Math.sin(v * Math.PI * 6) * 0.12;
+      const brush = _tileValueNoise(u, v, 48, 727) * 0.08;
+      const postBand = Math.abs(((u * 2) % 1) - 0.5) < 0.03 ? -0.10 : 0;
+      const m = 0.88 + wBeam + brush + postBand;
+      out[0] = 216 * m; out[1] = 222 * m; out[2] = 228 * m;
+    }, 1, 1);
+    const tyreBarrierTex = _makeSuzukaAlbedoTex(192, (u, v, out) => {
+      // Stacked horizontal tyre rings + vertical block seams
+      const stack = Math.sin(v * Math.PI * 8) * 0.14;
+      const colSeam = Math.abs(((u * 3) % 1) - 0.5) < 0.04 ? -0.16 : 0;
+      const rubber = _tileValueNoise(u, v, 48, 739) * 0.10;
+      const m = 0.86 + stack + colSeam + rubber;
+      out[0] = 232 * m; out[1] = 228 * m; out[2] = 226 * m;
+    }, 1, 1);
+    const metalTex = _makeSuzukaAlbedoTex(128, (u, v, out) => {
+      const brush = _tileValueNoise(u * 0.25, v * 4.0, 32, 751) * 0.12;
+      const panel = (Math.abs(((u * 2) % 1) - 0.5) < 0.015) ? -0.10 : 0;
+      const m = 0.90 + brush + panel;
+      out[0] = 224 * m; out[1] = 228 * m; out[2] = 234 * m;
+    }, 1, 1);
+
+    if (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) {
+      const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      groundTex.anisotropy = aniso;
+      asphaltTex.anisotropy = aniso;
+    }
+
+    // Tangent-space procedural normal maps for ALL track, runoff, barrier, foliage, water & architectural surfaces
+    const asphaltNormalTex = _makeNormalMapFromHeight(256, (u, v) => {
+      const undul = _tileFbm(u, v, 6, 3, 503) * 0.28;
+      const aggr  = _tileFbm(u, v, 24, 3, 541) * 0.44;
+      const grit  = _tileValueNoise(u, v, 64, 577) * 0.28;
+      const wear  = Math.sin(u * Math.PI * 16) * 0.035;
+      return undul + aggr + grit + wear;
+    }, 3.4, 1, 1);
+    const gravelNormalTex = _makeNormalMapFromHeight(256, (u, v) => {
+      const rake = Math.sin(v * Math.PI * 10) * 0.34;
+      const stones = _tileFbm(u, v, 28, 3, 601) * 0.38;
+      const pebbles = _tileValueNoise(u, v, 64, 619) * 0.28;
+      return 0.5 + rake + stones + pebbles;
+    }, 3.8, 1, 1);
+    const grassNormalTex = _makeNormalMapFromHeight(256, (u, v) => {
+      const clump = _tileFbm(u, v, 8, 4, 641) * 0.45;
+      const blades = _tileValueNoise(u, v, 64, 653) * 0.55;
+      return clump + blades;
+    }, 2.9, 1, 1);
+    const runoffNormalTex = _makeNormalMapFromHeight(256, (u, v) => {
+      const base = _tileFbm(u, v, 10, 3, 673) * 0.35 + _tileValueNoise(u, v, 56, 683) * 0.45;
+      const seam = (Math.abs(((u * 2) % 1) - 0.5) < 0.014 || Math.abs(((v * 2) % 1) - 0.5) < 0.014) ? -0.25 : 0;
+      return base + seam;
+    }, 3.0, 1, 1);
+    const kerbNormalTex = _makeNormalMapFromHeight(192, (u, v) => {
+      const saw = Math.sin(u * Math.PI * 12) * 0.42;
+      const micro = _tileValueNoise(u, v, 48, 701) * 0.22;
+      return 0.5 + saw + micro;
+    }, 3.6, 1, 1);
+    const guardrailNormalTex = _makeNormalMapFromHeight(192, (u, v) => {
+      // Iconic 3-beam horizontal Armco W-beam corrugation
+      const wBeam = Math.sin(v * Math.PI * 6) * 0.52;
+      const postRidge = Math.abs(((u * 2) % 1) - 0.5) < 0.03 ? 0.14 : 0;
+      const micro = _tileValueNoise(u, v, 48, 727) * 0.08;
+      return 0.5 + wBeam + postRidge + micro;
+    }, 4.2, 1, 1);
+    const tyreBarrierNormalTex = _makeNormalMapFromHeight(192, (u, v) => {
+      // Stacked horizontal rubber tyre treads + vertical column seams
+      const stack = Math.sin(v * Math.PI * 8) * 0.46;
+      const colSeam = Math.abs(((u * 3) % 1) - 0.5) < 0.045 ? -0.35 : 0;
+      const tread = _tileValueNoise(u, v, 48, 739) * 0.16;
+      return 0.5 + stack + colSeam + tread;
+    }, 4.4, 1, 1);
+    const waterNormalTex = _makeNormalMapFromHeight(192, (u, v) => {
+      const w1 = Math.sin((u * 6 + v * 2) * Math.PI * 2) * 0.18;
+      const w2 = Math.cos((u * 3 - v * 7) * Math.PI * 2) * 0.14;
+      const rip = _tileFbm(u, v, 10, 3, 769) * 0.45;
+      return 0.5 + w1 + w2 + rip;
+    }, 2.2, 2, 2);
+    const groundNormalTex = _makeNormalMapFromHeight(256, (u, v) => {
+      return _tileFbm(u, v, 6, 4, 11) * 0.58 + _tileFbm(u, v, 24, 3, 47) * 0.42;
+    }, 2.6, 85, 85);
+    const organicNormalTex = _makeNormalMapFromHeight(192, (u, v) => {
+      return _tileFbm(u, v, 5, 4, 137) * 0.58 + _tileFbm(u, v, 20, 3, 193) * 0.42;
+    }, 3.1, 1, 1);
+    const concreteNormalTex = _makeNormalMapFromHeight(192, (u, v) => {
+      const grain = _tileFbm(u, v, 8, 3, 211) * 0.48 + _tileValueNoise(u, v, 48, 257) * 0.36;
+      const panel = (Math.abs(((u * 2) % 1) - 0.5) < 0.015 || Math.abs(((v * 2) % 1) - 0.5) < 0.015) ? -0.18 : 0;
+      return grain + panel;
+    }, 2.4, 1, 1);
+    const metalNormalTex = _makeNormalMapFromHeight(128, (u, v) => {
+      const brush = _tileValueNoise(u * 0.25, v * 4.0, 32, 751) * 0.45;
+      const seam = Math.abs(((u * 2) % 1) - 0.5) < 0.015 ? -0.22 : 0;
+      return 0.5 + brush + seam;
+    }, 2.1, 1, 1);
+
+    // Procedural Grayscale Map Builder (for Roughness Maps & Ambient Occlusion Maps)
+    const _makeGrayTex = (size, valFn, repeatX = 1, repeatY = 1, clampV = false) => {
+      const c = document.createElement('canvas');
+      c.width = size; c.height = size;
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(size, size);
+      const d = img.data;
+      for (let y = 0; y < size; y++) {
+        const v = y / (size - 1);
+        for (let x = 0; x < size; x++) {
+          const val = Math.max(0, Math.min(255, Math.round(valFn(x / size, v) * 255)));
+          const i = (y * size + x) * 4;
+          d[i] = val; d[i + 1] = val; d[i + 2] = val; d[i + 3] = 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = clampV ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      if (renderer && renderer.capabilities && renderer.capabilities.getMaxAnisotropy) {
+        tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      }
+      tex.needsUpdate = true;
+      return tex;
+    };
+
+    // Roughness Maps: Car Paint, Carbon/Rubber Trim, Billboards/Signs, and Track Surfaces
+    const carPaintRoughnessTex = _makeGrayTex(256, (u, v) => {
+      const flake = _tileValueNoise(u, v, 64, 811) * 0.055;
+      const swirl = _tileFbm(u * 2.0, v * 0.8, 8, 3, 823) * 0.075;
+      const seam  = (Math.abs(((u * 3) % 1) - 0.5) < 0.010 || Math.abs(((v * 3) % 1) - 0.5) < 0.010) ? 0.36 : 0;
+      const lowerGrime = v < 0.22 ? (1.0 - v / 0.22) * 0.14 : 0;
+      return Math.min(0.85, 0.15 + flake + swirl + seam + lowerGrime);
+    }, 1, 1, false);
+    const carbonRoughnessTex = _makeGrayTex(192, (u, v) => {
+      // 2x2 diagonal twill carbon weave roughness variation
+      const diag = Math.sin((u * 36 + v * 36) * Math.PI * 2) * 0.085;
+      const cross = Math.cos((u * 36 - v * 36) * Math.PI * 2) * 0.045;
+      const grain = _tileValueNoise(u, v, 48, 839) * 0.08;
+      return Math.max(0.32, Math.min(0.88, 0.50 + diag + cross + grain));
+    }, 2, 2, false);
+    const signRoughnessTex = _makeGrayTex(256, (u, v) => {
+      // Semi-glossy printed vinyl/enamel signboard face with dusty weathered borders & panel seams
+      const edge = Math.min(u, 1 - u, v, 1 - v);
+      const borderWear = edge < 0.09 ? (1.0 - edge / 0.09) * 0.38 : 0;
+      const streak = _tileFbm(u * 1.5, v * 0.5, 6, 3, 853) * 0.16;
+      const micro  = _tileValueNoise(u, v, 48, 863) * 0.08;
+      const seam   = (Math.abs(((u * 4) % 1) - 0.5) < 0.012) ? 0.28 : 0;
+      return Math.min(0.92, 0.26 + borderWear + streak + micro + seam);
+    }, 1, 1, true);
+    const signNormalTex = _makeNormalMapFromHeight(192, (u, v) => {
+      const seam = (Math.abs(((u * 4) % 1) - 0.5) < 0.014) ? -0.35 : 0;
+      const edge = Math.min(u, 1 - u, v, 1 - v);
+      const bevel = edge < 0.04 ? (edge / 0.04) * 0.25 : 0.25;
+      const wave = _tileFbm(u, v, 6, 2, 877) * 0.10;
+      return 0.5 + seam + bevel + wave;
+    }, 1.8, 1, 1);
+    const surfaceRoughnessTex = _makeGrayTex(256, (u, v) => {
+      const rubber = _tileFbm(u, v, 6, 3, 887) * 0.22;
+      const grit   = _tileValueNoise(u, v, 64, 907) * 0.18;
+      return Math.max(0.50, Math.min(0.96, 0.62 + rubber + grit));
+    }, 1, 1, false);
+
+    // Ambient Occlusion Maps: Ground-Contact AO, Surface Cavity AO, Car Panel/Underbody AO, Sign Frame AO
+    const groundContactAOTex = _makeGrayTex(256, (u, v) => {
+      // Smooth ground-contact darkening near base (v=0) + architectural crevice modulation
+      const baseAO = v < 0.30 ? (0.42 + 0.58 * Math.pow(v / 0.30, 0.72)) : 1.0;
+      const crevice = 0.88 + _tileFbm(u, v, 8, 3, 919) * 0.12;
+      const seam = (Math.abs(((u * 3) % 1) - 0.5) < 0.014 || Math.abs(((v * 3) % 1) - 0.5) < 0.014) ? 0.82 : 1.0;
+      return Math.max(0.32, Math.min(1.0, baseAO * crevice * seam));
+    }, 1, 1, true);
+    const surfaceCavityAOTex = _makeGrayTex(256, (u, v) => {
+      const f1 = _tileFbm(u, v, 8, 3, 937);
+      const f2 = _tileValueNoise(u, v, 48, 947);
+      return Math.max(0.56, Math.min(1.0, 0.72 + f1 * 0.20 + f2 * 0.12));
+    }, 1, 1, false);
+    const carAOTex = _makeGrayTex(256, (u, v) => {
+      // Lower skirt / wheel-arch ambient occlusion + subtle body panel shutline darkening
+      const underAO = v < 0.34 ? (0.46 + 0.54 * Math.pow(v / 0.34, 0.75)) : 1.0;
+      const panelAO = (Math.abs(((u * 3) % 1) - 0.5) < 0.012 || Math.abs(((v * 3) % 1) - 0.5) < 0.012) ? 0.76 : 1.0;
+      const soft = 0.92 + _tileFbm(u, v, 6, 2, 967) * 0.08;
+      return Math.max(0.38, Math.min(1.0, underAO * panelAO * soft));
+    }, 1, 1, true);
+    const panelAOTex = _makeGrayTex(192, (u, v) => {
+      const edge = Math.min(u, 1 - u, v, 1 - v);
+      const frameAO = edge < 0.12 ? (0.54 + 0.46 * (edge / 0.12)) : 1.0;
+      const seamAO = (Math.abs(((u * 4) % 1) - 0.5) < 0.014) ? 0.84 : 1.0;
+      return Math.max(0.45, Math.min(1.0, frameAO * seamAO));
+    }, 1, 1, true);
+
+    // Underbody Contact AO Shadow Texture & Planes for Player & Rival GT500 Cars
+    const _makeContactShadowTex = () => {
+      const w = 128, h = 256;
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(w, h);
+      const d = img.data;
+      for (let y = 0; y < h; y++) {
+        const ny = (y / (h - 1) - 0.5) * 2.0;
+        for (let x = 0; x < w; x++) {
+          const nx = (x / (w - 1) - 0.5) * 2.0;
+          // Rounded-rectangle car footprint falloff (superellipse)
+          const r = Math.pow(Math.pow(Math.abs(nx) * 1.08, 2.6) + Math.pow(Math.abs(ny) * 1.04, 3.2), 1 / 2.8);
+          const a = Math.max(0, Math.min(1, 1.0 - Math.pow(Math.max(0, (r - 0.48) / 0.52), 1.65)));
+          const i = (y * w + x) * 4;
+          d[i] = 4; d[i + 1] = 8; d[i + 2] = 14;
+          d[i + 3] = Math.round(a * 215);
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    };
+    const contactAOTex = _makeContactShadowTex();
+    const contactAOMat = new THREE.MeshBasicMaterial({
+      map: contactAOTex,
+      transparent: true,
+      opacity: 0.80,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
+    const contactAOGeo = new THREE.PlaneGeometry(2.55, 5.25);
+    contactAOGeo.rotateX(-Math.PI / 2);
+    const carContactAOPlanes = [];
+    const _attachCarAO = (parentGrp) => {
+      if (!parentGrp) return;
+      const sh = new THREE.Mesh(contactAOGeo, contactAOMat);
+      sh.position.set(0, 0.045, 0);
+      sh.renderOrder = 1;
+      sh.visible = false;
+      parentGrp.add(sh);
+      carContactAOPlanes.push(sh);
+    };
+    if (typeof carRoot !== 'undefined') _attachCarAO(carRoot);
+    if (typeof rivalCars !== 'undefined' && Array.isArray(rivalCars)) {
+      rivalCars.forEach((rc) => { if (rc && rc.mesh) _attachCarAO(rc.mesh); });
+    }
+
+    const skyTex = {
+      DAY: _makeSkyNoiseTexture('DAY'),
+      TWILIGHT: _makeSkyNoiseTexture('TWILIGHT'),
+      NIGHT: _makeSkyNoiseTexture('NIGHT')
+    };
+    const skyGeo = new THREE.SphereGeometry(2250, 32, 20);
+    const skyMat = new THREE.MeshBasicMaterial({ map: skyTex.DAY, side: THREE.BackSide, depthWrite: false, fog: false });
+    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    skyDome.visible = false;
+    skyDome.renderOrder = -10;
+    scene.add(skyDome);
+    _realAssets = {
+      groundTex, asphaltTex, organicTex, concreteTex,
+      gravelTex, grassTex, runoffTex, kerbTex, guardrailTex, tyreBarrierTex, metalTex,
+      asphaltNormalTex, gravelNormalTex, grassNormalTex, runoffNormalTex, kerbNormalTex,
+      guardrailNormalTex, tyreBarrierNormalTex, waterNormalTex,
+      groundNormalTex, organicNormalTex, concreteNormalTex, metalNormalTex,
+      carPaintRoughnessTex, carbonRoughnessTex, signRoughnessTex, signNormalTex, surfaceRoughnessTex,
+      groundContactAOTex, surfaceCavityAOTex, carAOTex, panelAOTex,
+      carContactAOPlanes, upgradedSigns: [], _signsScanned: false,
+      skyTex, skyDome, skyMat
+    };
+    return _realAssets;
+  }
+  function _resolveSurfaceCategory(it) {
+    if (it.mesh === groundMesh) return 'ground';
+    if (it.isRoadSurface) return 'asphalt';
+    if (it.matKind) return it.matKind;
+    const sm = it.solidMat;
+    const col = sm.color;
+    if (col.g > col.r * 1.12 && col.g > col.b * 1.10) return 'foliage';
+    if (col.r > 0.38 && col.g > 0.30 && col.b < 0.28) return 'gravel';
+    if (col.r < 0.28 && col.g < 0.28 && col.b < 0.32) return 'asphalt';
+    if (sm.metalness >= 0.35 || (col.r > 0.50 && col.g > 0.52 && col.b > 0.56 && sm.roughness <= 0.55)) return 'metal';
+    return 'concrete';
+  }
+  function _getSurfaceMapsAndScale(assets, cat) {
+    switch (cat) {
+      case 'ground':       return { map: assets.groundTex,      normal: assets.groundNormalTex,      uvScale: 0.04,  ns: 1.05, rough: 0.96, metal: 0.00 };
+      case 'asphalt':      return { map: assets.asphaltTex,     normal: assets.asphaltNormalTex,     uvScale: 0.085, ns: 1.35, rough: 0.72, metal: 0.08 };
+      case 'gravel':       return { map: assets.gravelTex,      normal: assets.gravelNormalTex,      uvScale: 0.095, ns: 1.65, rough: 0.98, metal: 0.00 };
+      case 'grass':        return { map: assets.grassTex,       normal: assets.grassNormalTex,       uvScale: 0.075, ns: 1.25, rough: 0.94, metal: 0.00 };
+      case 'runoff':       return { map: assets.runoffTex,      normal: assets.runoffNormalTex,      uvScale: 0.075, ns: 1.20, rough: 0.84, metal: 0.04 };
+      case 'kerb':         return { map: assets.kerbTex,        normal: assets.kerbNormalTex,        uvScale: 0.32,  ns: 1.55, rough: 0.80, metal: 0.02 };
+      case 'guardrail':    return { map: assets.guardrailTex,   normal: assets.guardrailNormalTex,   uvScale: 0.25,  ns: 1.60, rough: 0.42, metal: 0.55 };
+      case 'tyre_barrier': return { map: assets.tyreBarrierTex, normal: assets.tyreBarrierNormalTex, uvScale: 0.40,  ns: 1.75, rough: 0.84, metal: 0.04 };
+      case 'water':        return { map: null,                  normal: assets.waterNormalTex,       uvScale: 0.035, ns: 0.90, rough: 0.14, metal: 0.65 };
+      case 'foliage':      return { map: assets.organicTex,     normal: assets.organicNormalTex,     uvScale: 0.14,  ns: 1.20, rough: 0.92, metal: 0.00 };
+      case 'metal':        return { map: assets.metalTex,       normal: assets.metalNormalTex,       uvScale: 0.22,  ns: 0.75, rough: 0.38, metal: 0.48 };
+      default:             return { map: assets.concreteTex,    normal: assets.concreteNormalTex,    uvScale: 0.10,  ns: 0.85, rough: 0.82, metal: 0.05 };
+    }
+  }
+  function _applyVehiclePBRAndAO(mesh, mat, assets, isRealMode) {
+    _ensureWorldPlanarUVs(mesh, 0.45);
+    _ensureUV2ForAO(mesh, 'height');
+    const isMatteOrCarbon = (mat.roughness >= 0.55) || (mat.color && mat.color.r < 0.16 && mat.color.g < 0.16 && mat.color.b < 0.18 && mat.metalness < 0.35);
+    if (isMatteOrCarbon) {
+      mat.roughnessMap = assets.carbonRoughnessTex;
+      mat.roughness = mat.roughness >= 0.80 ? 1.0 : 0.92;
+    } else {
+      mat.roughnessMap = assets.carPaintRoughnessTex;
+      mat.roughness = isRealMode ? 0.92 : 1.0;
+      mat.metalness = Math.min(0.86, mat.metalness + (isRealMode ? 0.14 : 0.06));
+    }
+    mat.aoMap = assets.carAOTex;
+    mat.aoMapIntensity = isRealMode ? 0.78 : 0.62;
+    mat.needsUpdate = true;
+  }
+  function _getAOSpecForCategory(assets, cat) {
+    const isVertical = (cat === 'concrete' || cat === 'metal' || cat === 'foliage' || cat === 'guardrail' || cat === 'tyre_barrier');
+    if (cat === 'guardrail' || cat === 'tyre_barrier') {
+      return { aoMap: assets.groundContactAOTex, uv2Mode: 'copy', intensity: 0.82 };
+    }
+    if (isVertical) {
+      return { aoMap: assets.groundContactAOTex, uv2Mode: 'height', intensity: cat === 'foliage' ? 0.85 : 0.76 };
+    }
+    return { aoMap: assets.surfaceCavityAOTex, uv2Mode: 'copy', intensity: cat === 'gravel' ? 0.82 : 0.68 };
+  }
+  function _upgradeCircuitSignsToPBR(assets, isWireLike, tod) {
+    if (!assets._signsScanned) {
+      assets._signsScanned = true;
+      const registeredSet = new Set(renderItems.map((it) => it.mesh));
+      [suzukaGroup, ovalGroup, testGroup].forEach((grp) => {
+        if (!grp) return;
+        grp.traverse((obj) => {
+          if (!obj.isMesh || registeredSet.has(obj)) return;
+          const m = obj.material;
+          if (!m || !m.isMeshBasicMaterial || !m.map) return;
+          _ensureUV2ForAO(obj, 'copy');
+          const pbrMat = new THREE.MeshStandardMaterial({
+            map: m.map,
+            roughnessMap: assets.signRoughnessTex,
+            roughness: 1.0,
+            metalness: 0.14,
+            normalMap: assets.signNormalTex,
+            normalScale: new THREE.Vector2(0.35, 0.35),
+            aoMap: assets.panelAOTex,
+            aoMapIntensity: 0.72,
+            emissive: new THREE.Color(0xffffff),
+            emissiveMap: m.map,
+            emissiveIntensity: 0.24,
+            side: m.side,
+            transparent: m.transparent,
+            opacity: m.opacity
+          });
+          assets.upgradedSigns.push({ mesh: obj, basicMat: m, pbrMat });
+        });
+      });
+    }
+    const emInt = tod === 'NIGHT' ? 0.58 : (tod === 'TWILIGHT' ? 0.38 : 0.22);
+    assets.upgradedSigns.forEach((s) => {
+      if (isWireLike) {
+        s.mesh.material = s.basicMat;
+      } else {
+        s.pbrMat.emissiveIntensity = emInt;
+        s.mesh.material = s.pbrMat;
+      }
+    });
+  }
+  function _ensureShadedNormalMap(it) {
+    if (it._shadedNormalApplied) return;
+    it._shadedNormalApplied = true;
+    const assets = ensureRealModeAssets();
+    if (_isVehicleMesh(it.mesh)) {
+      _applyVehiclePBRAndAO(it.mesh, it.solidMat, assets, false);
+      return;
+    }
+    const cat = _resolveSurfaceCategory(it);
+    const spec = _getSurfaceMapsAndScale(assets, cat);
+    if (cat !== 'ground') _ensureWorldPlanarUVs(it.mesh, spec.uvScale);
+    const ao = _getAOSpecForCategory(assets, cat);
+    _ensureUV2ForAO(it.mesh, ao.uv2Mode);
+    it.solidMat.normalMap = spec.normal;
+    it.solidMat.normalScale = new THREE.Vector2(spec.ns * 0.72, spec.ns * 0.72);
+    it.solidMat.aoMap = ao.aoMap;
+    it.solidMat.aoMapIntensity = ao.intensity * 0.85;
+    if (cat === 'asphalt' || cat === 'runoff' || cat === 'kerb' || cat === 'concrete') {
+      it.solidMat.roughnessMap = assets.surfaceRoughnessTex;
+    }
+    it.solidMat.needsUpdate = true;
+  }
+  function getRealMaterialForItem(it) {
+    if (it.realMat) return it.realMat;
+    const assets = ensureRealModeAssets();
+    const sm = it.solidMat;
+    const rm = sm.clone();
+    rm.flatShading = false;
+    const isVeh = _isVehicleMesh(it.mesh);
+    if (isVeh) {
+      // Sleek GT500 bodywork with clearcoat/carbon roughnessMap + panel/underbody AO
+      _applyVehiclePBRAndAO(it.mesh, rm, assets, true);
+    } else {
+      const cat = _resolveSurfaceCategory(it);
+      const spec = _getSurfaceMapsAndScale(assets, cat);
+      if (cat !== 'ground') _ensureWorldPlanarUVs(it.mesh, spec.uvScale);
+      const ao = _getAOSpecForCategory(assets, cat);
+      _ensureUV2ForAO(it.mesh, ao.uv2Mode);
+      if (cat === 'ground') rm.color = new THREE.Color(0x2e4a2b);
+      if (spec.map) rm.map = spec.map;
+      rm.normalMap = spec.normal;
+      rm.normalScale = new THREE.Vector2(spec.ns, spec.ns);
+      rm.aoMap = ao.aoMap;
+      rm.aoMapIntensity = ao.intensity;
+      rm.bumpMap = null;
+      if (cat === 'asphalt' || cat === 'runoff' || cat === 'kerb' || cat === 'concrete') {
+        rm.roughnessMap = assets.surfaceRoughnessTex;
+        rm.roughness = Math.min(1.0, spec.rough + 0.14);
+      } else {
+        rm.roughness = spec.rough;
+      }
+      rm.metalness = spec.metal;
+    }
+    rm.needsUpdate = true;
+    it.realMat = rm;
+    return rm;
+  }
+  // ===== Global Soft Shadows & Multi-Layer Volumetric Lighting Engine =====
+  let _volAssets = null;
+  let _shadowsAssigned = false;
+
+  function _assignGlobalSoftShadows() {
+    if (_shadowsAssigned) return;
+    _shadowsAssigned = true;
+    const isGhostChild = (obj) => {
+      let c = obj;
+      while (c) {
+        if (typeof ghostCarMesh !== 'undefined' && c === ghostCarMesh) return true;
+        c = c.parent;
+      }
+      return false;
+    };
+    renderItems.forEach((it) => {
+      const m = it.mesh;
+      if (!m) return;
+      if (isGhostChild(m)) {
+        m.castShadow = false;
+        m.receiveShadow = false;
+        return;
+      }
+      const cat = _resolveSurfaceCategory(it);
+      const isFlatTerrain = (cat === 'ground' || cat === 'asphalt' || cat === 'gravel' || cat === 'grass' || cat === 'runoff' || cat === 'kerb' || cat === 'water');
+      m.receiveShadow = true;
+      m.castShadow = !isFlatTerrain;
+    });
+    // Also ensure billboards/signs cast & receive soft shadows
+    if (_realAssets && _realAssets.upgradedSigns) {
+      _realAssets.upgradedSigns.forEach((s) => {
+        if (s && s.mesh) {
+          s.mesh.castShadow = true;
+          s.mesh.receiveShadow = true;
+        }
+      });
+    }
+  }
+
+  function _makeVolumetricShaftMat() {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(0xfff3d4) },
+        uIntensity: { value: 0.14 },
+        uTime: { value: 0.0 }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalV;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vNormalV = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mvPos.xyz);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uIntensity;
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vNormalV;
+        varying vec3 vViewDir;
+        void main() {
+          float edgeX = sin(vUv.x * 3.14159265);
+          float edgeY = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
+          float fresnel = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.35);
+          float ray1 = 0.55 + 0.45 * sin(vUv.x * 22.0 + uTime * 0.35);
+          float ray2 = 0.65 + 0.35 * sin(vUv.x * 41.0 - uTime * 0.22 + vUv.y * 3.0);
+          float a = uIntensity * edgeX * edgeX * edgeY * fresnel * ray1 * ray2;
+          if (a < 0.002) discard;
+          gl_FragColor = vec4(uColor, a);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+  }
+
+  function _makeVolumetricFloodMat() {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(0xffe6b8) },
+        uIntensity: { value: 0.0 },
+        uTime: { value: 0.0 }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalV;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vNormalV = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mvPos.xyz);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uIntensity;
+        uniform float uTime;
+        varying vec2 vUv;
+        varying vec3 vNormalV;
+        varying vec3 vViewDir;
+        void main() {
+          float fresnel = pow(abs(dot(normalize(vNormalV), normalize(vViewDir))), 1.85);
+          float vFade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.78, vUv.y);
+          float mist = 0.88 + 0.12 * sin(vUv.y * 12.0 - uTime * 0.9 + vUv.x * 6.283);
+          float a = uIntensity * fresnel * vFade * mist;
+          if (a < 0.002) discard;
+          gl_FragColor = vec4(uColor, a);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+  }
+
+  function _makeSunCoronaTex() {
+    const s = 256;
+    const c = document.createElement('canvas'); c.width = s; c.height = s;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(s, s);
+    const d = img.data;
+    for (let y = 0; y < s; y++) {
+      const dy = (y / (s - 1) - 0.5) * 2.0;
+      for (let x = 0; x < s; x++) {
+        const dx = (x / (s - 1) - 0.5) * 2.0;
+        const r = Math.hypot(dx, dy);
+        const core = Math.exp(-r * r * 26.0);
+        const halo = Math.exp(-r * 3.4) * 0.58;
+        const ang = Math.atan2(dy, dx);
+        const rays = (0.82 + 0.18 * Math.pow(Math.abs(Math.cos(ang * 6.0)), 4.0)) * Math.exp(-r * 4.5) * 0.25;
+        const v = Math.max(0, Math.min(1, core + halo + rays));
+        const i = (y * s + x) * 4;
+        d[i] = 255; d[i + 1] = 250; d[i + 2] = 238;
+        d[i + 3] = Math.round(v * 255);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function ensureVolumetricLightAssets() {
+    if (_volAssets) return _volAssets;
+    // 1. Atmospheric Sun / Moon Light Shafts (follow player car smoothly)
+    const shaftMat = _makeVolumetricShaftMat();
+    const volSunGroup = new THREE.Group();
+    const shaftGeo = new THREE.PlaneGeometry(54, 175, 1, 1);
+    const shaftConfigs = [
+      { ox: -48, oz: -32, ry: 0.25, sc: 1.05 },
+      { ox:  38, oz: -42, ry: 1.15, sc: 0.95 },
+      { ox: -14, oz:  46, ry: 2.05, sc: 1.10 },
+      { ox:  54, oz:  24, ry: 0.72, sc: 0.90 },
+      { ox:   6, oz: -12, ry: 1.62, sc: 1.00 }
+    ];
+    const shaftMeshes = [];
+    shaftConfigs.forEach((cfg) => {
+      const m = new THREE.Mesh(shaftGeo, shaftMat);
+      m.position.set(cfg.ox, 42, cfg.oz);
+      m.scale.set(cfg.sc, 1.0, 1.0);
+      m.userData._baseRy = cfg.ry;
+      m.renderOrder = 5;
+      m.frustumCulled = false;
+      volSunGroup.add(m);
+      shaftMeshes.push(m);
+    });
+    volSunGroup.visible = false;
+    scene.add(volSunGroup);
+
+    // 2. Volumetric Solar / Lunar Atmospheric Mie Corona Halo
+    const coronaMat = new THREE.SpriteMaterial({
+      map: _makeSunCoronaTex(),
+      color: 0xfff5db,
+      transparent: true,
+      opacity: 0.65,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false
+    });
+    const sunCorona = new THREE.Sprite(coronaMat);
+    sunCorona.scale.set(520, 520, 1);
+    sunCorona.renderOrder = -5;
+    sunCorona.visible = false;
+    scene.add(sunCorona);
+
+    // 3. Suzuka Circuit Volumetric Floodlight Cones (Main Straight, Pit Lane, Dunlop, Hairpin, Chicane)
+    const floodMat = _makeVolumetricFloodMat();
+    const volFloodGroup = new THREE.Group();
+    const floodGeo = new THREE.ConeGeometry(16, 32, 14, 1, true);
+    floodGeo.translate(0, -16, 0);
+    const floodSpots = [
+      { s: 5720, lat:  24 }, { s: 5780, lat:  24 }, { s: 40, lat: 24 },
+      { s: 120,  lat:  24 }, { s: 200,  lat:  24 }, { s: 280, lat: -22 },
+      { s: 500,  lat: -26 }, { s: 1620, lat:  20 }, { s: 2820, lat: 24 },
+      { s: 3680, lat:  24 }, { s: 5410, lat: -22 }, { s: 5560, lat: 20 }
+    ];
+    floodSpots.forEach((fs) => {
+      const t = sampleSuzuka(fs.s);
+      const cone = new THREE.Mesh(floodGeo, floodMat);
+      cone.position.set(t.x + t.nx * fs.lat, t.y + 26, t.z + t.nz * fs.lat);
+      // Tilt cone gently inward toward the track surface
+      const targetPt = new THREE.Vector3(t.x, t.y, t.z);
+      const dir = targetPt.sub(cone.position).normalize();
+      cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+      cone.renderOrder = 4;
+      volFloodGroup.add(cone);
+    });
+    volFloodGroup.visible = false;
+    suzukaGroup.add(volFloodGroup);
+
+    _volAssets = { volSunGroup, shaftMeshes, shaftMat, sunCorona, coronaMat, volFloodGroup, floodMat };
+    return _volAssets;
+  }
+
+  const _volUpVec = new THREE.Vector3(0, 1, 0);
+  const _volSunQuat = new THREE.Quaternion();
+  const _volSpinQuat = new THREE.Quaternion();
+  function updateDynamicShadowsAndVolumetrics(timeSec) {
+    const mode = RENDER_MODES[renderModeIdx];
+    const isWireLike = (mode === 'WIRE' || mode === 'WIRE_HLR');
+    if (typeof carWorldPos !== 'undefined') {
+      // Texel-snapped player-following soft shadow frustum (zero shadow shimmer at 300 km/h)
+      if (!isWireLike && dirLight.castShadow) {
+        const texelWorld = (2 * _shadowHalfExtent) / _shadowMapRes;
+        const sx = Math.round(carWorldPos.x / texelWorld) * texelWorld;
+        const sy = Math.round(carWorldPos.y / texelWorld) * texelWorld;
+        const sz = Math.round(carWorldPos.z / texelWorld) * texelWorld;
+        dirLight.target.position.set(sx, sy, sz);
+        dirLight.position.set(
+          sx + _sunDirNorm.x * 260,
+          sy + _sunDirNorm.y * 260,
+          sz + _sunDirNorm.z * 260
+        );
+        dirLight.target.updateMatrixWorld();
+      }
+      if (_volAssets) {
+        if (_volAssets.volSunGroup.visible) {
+          _volAssets.volSunGroup.position.set(carWorldPos.x, carWorldPos.y, carWorldPos.z);
+          _volAssets.shaftMat.uniforms.uTime.value = timeSec;
+        }
+        if (_volAssets.sunCorona.visible) {
+          _volAssets.sunCorona.position.set(
+            carWorldPos.x + _sunDirNorm.x * 1450,
+            carWorldPos.y + _sunDirNorm.y * 1450,
+            carWorldPos.z + _sunDirNorm.z * 1450
+          );
+        }
+        if (_volAssets.volFloodGroup.visible) {
+          _volAssets.floodMat.uniforms.uTime.value = timeSec;
+        }
+      }
+    }
+    if (typeof headlightBeams !== 'undefined') {
+      for (let i = 0; i < headlightBeams.length; i++) {
+        const bm = headlightBeams[i];
+        if (bm.visible && bm.material && bm.material.uniforms && bm.material.uniforms.uTime) {
+          bm.material.uniforms.uTime.value = timeSec;
+        }
+      }
+    }
+  }
+
   let renderModeIdx = 0;
   const TIME_MODES = ['DAY', 'TWILIGHT', 'NIGHT'];
   let timeModeIdx = 0;
@@ -10885,34 +12204,117 @@
     const fogDensity = activeCourse === 'oval' ? 0.0019 : 0.00062;
 
     const bgPalette = {
-      DAY:      { WIRE: 0x070b12, WIRE_HLR: 0x070b12, SHADED: 0x0f172a, HYBRID: 0x0a1120 },
-      TWILIGHT: { WIRE: 0x120a18, WIRE_HLR: 0x120a18, SHADED: 0x1e1328, HYBRID: 0x170e22 },
-      NIGHT:    { WIRE: 0x02040a, WIRE_HLR: 0x02040a, SHADED: 0x03060f, HYBRID: 0x02050c }
+      DAY:      { WIRE: 0x070b12, WIRE_HLR: 0x070b12, SHADED: 0x0f172a, HYBRID: 0x0a1120, REAL: 0x7db7df },
+      TWILIGHT: { WIRE: 0x120a18, WIRE_HLR: 0x120a18, SHADED: 0x1e1328, HYBRID: 0x170e22, REAL: 0x523149 },
+      NIGHT:    { WIRE: 0x02040a, WIRE_HLR: 0x02040a, SHADED: 0x03060f, HYBRID: 0x02050c, REAL: 0x070d1d }
     };
     const bgHex = bgPalette[tod][mode];
-    const fogMul = mode === 'SHADED' ? 0.72 : (mode === 'HYBRID' ? 0.88 : 1.0);
+    const fogMul = mode === 'REAL' ? 0.46 : (mode === 'SHADED' ? 0.72 : (mode === 'HYBRID' ? 0.88 : 1.0));
     scene.background = new THREE.Color(bgHex);
     scene.fog = new THREE.FogExp2(bgHex, fogDensity * fogMul * (tod === 'NIGHT' ? 1.25 : 1.0));
-    gridHelper.visible = (mode !== 'SHADED');
+    gridHelper.visible = (mode !== 'SHADED' && mode !== 'REAL');
+    if (mode === 'REAL') {
+      const ra = ensureRealModeAssets();
+      ra.skyMat.map = ra.skyTex[tod] || ra.skyTex.DAY;
+      ra.skyMat.needsUpdate = true;
+      ra.skyDome.visible = true;
+    } else if (_realAssets && _realAssets.skyDome) {
+      _realAssets.skyDome.visible = false;
+    }
 
     if (tod === 'DAY') {
-      hemiLight.color.setHex(0xcbe8ff); hemiLight.groundColor.setHex(0x1e293b); hemiLight.intensity = 0.92;
-      dirLight.color.setHex(0xffffff); dirLight.intensity = 1.0; dirLight.position.set(360, 460, 240);
-      rimLight.color.setHex(0x38bdf8); rimLight.intensity = 0.45;
+      if (mode === 'REAL') {
+        hemiLight.color.setHex(0xb8e2ff); hemiLight.groundColor.setHex(0x2b3e24); hemiLight.intensity = 1.02;
+        dirLight.color.setHex(0xfff7e8); dirLight.intensity = 1.38; dirLight.position.set(380, 480, 260);
+        rimLight.color.setHex(0x7dd3fc); rimLight.intensity = 0.35;
+      } else {
+        hemiLight.color.setHex(0xcbe8ff); hemiLight.groundColor.setHex(0x1e293b); hemiLight.intensity = 0.92;
+        dirLight.color.setHex(0xffffff); dirLight.intensity = 1.0; dirLight.position.set(360, 460, 240);
+        rimLight.color.setHex(0x38bdf8); rimLight.intensity = 0.45;
+      }
+      _sunDirNorm.set(380, 480, 260).normalize();
     } else if (tod === 'TWILIGHT') {
       hemiLight.color.setHex(0xfda4af); hemiLight.groundColor.setHex(0x1e1b4b); hemiLight.intensity = 0.75;
       dirLight.color.setHex(0xff8a3d); dirLight.intensity = 1.25; dirLight.position.set(-520, 125, 340);
       rimLight.color.setHex(0x818cf8); rimLight.intensity = 0.65;
+      _sunDirNorm.set(-520, 145, 340).normalize();
     } else {
       hemiLight.color.setHex(0x334155); hemiLight.groundColor.setHex(0x020617); hemiLight.intensity = 0.35;
-      dirLight.color.setHex(0x64748b); dirLight.intensity = 0.32; dirLight.position.set(180, 320, -240);
+      dirLight.color.setHex(0x64748b); dirLight.intensity = 0.38; dirLight.position.set(180, 320, -240);
       rimLight.color.setHex(0x38bdf8); rimLight.intensity = 0.75;
+      _sunDirNorm.set(180, 320, -240).normalize();
     }
 
-    const beamOp = tod === 'NIGHT' ? 0.24 : (tod === 'TWILIGHT' ? 0.12 : 0.0);
+    const beamOp = tod === 'NIGHT' ? 0.52 : (tod === 'TWILIGHT' ? 0.28 : (mode === 'REAL' ? 0.06 : 0.0));
     const hlOn = beamOp > 0.01;
-    headlightBeams.forEach((b) => { b.material.opacity = beamOp; b.visible = hlOn; });
+    headlightBeams.forEach((b) => {
+      if (b.material && b.material.uniforms && b.material.uniforms.uOpacity) {
+        b.material.uniforms.uOpacity.value = beamOp;
+        b.material.uniforms.uColor.value.setHex(tod === 'TWILIGHT' ? 0xfef3c7 : 0xdbeafe);
+      } else if (b.material) {
+        b.material.opacity = beamOp;
+      }
+      b.visible = hlOn;
+    });
     const isWireLike = (mode === 'WIRE' || mode === 'WIRE_HLR');
+    // Global PCF Soft Shadows toggle + Cinematic ACES Filmic Tone Mapping
+    renderer.shadowMap.enabled = !isWireLike;
+    dirLight.castShadow = !isWireLike;
+    if (isWireLike) {
+      renderer.toneMapping = THREE.NoToneMapping;
+      renderer.toneMappingExposure = 1.0;
+    } else {
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = (tod === 'NIGHT') ? 1.12 : (tod === 'TWILIGHT' ? 1.08 : (mode === 'REAL' ? 1.06 : 1.03));
+    }
+    if (!isWireLike || _realAssets) {
+      const raPbr = ensureRealModeAssets();
+      _upgradeCircuitSignsToPBR(raPbr, isWireLike, tod);
+      raPbr.carContactAOPlanes.forEach((p) => { p.visible = !isWireLike; });
+    }
+    if (!isWireLike) {
+      _assignGlobalSoftShadows();
+    }
+    // Volumetric Atmospheric Light Shafts, Solar Corona & Circuit Floodlights
+    if (!isWireLike || _volAssets) {
+      const va = ensureVolumetricLightAssets();
+      const showVol = !isWireLike;
+      va.volSunGroup.visible = showVol;
+      va.sunCorona.visible = showVol;
+      va.volFloodGroup.visible = showVol && (tod === 'TWILIGHT' || tod === 'NIGHT');
+      if (showVol) {
+        const isReal = (mode === 'REAL');
+        if (tod === 'DAY') {
+          va.shaftMat.uniforms.uColor.value.setHex(0xfff4d6);
+          va.shaftMat.uniforms.uIntensity.value = isReal ? 0.13 : 0.08;
+          va.coronaMat.color.setHex(0xfff6dc);
+          va.coronaMat.opacity = isReal ? 0.68 : 0.42;
+          va.sunCorona.scale.set(520, 520, 1);
+        } else if (tod === 'TWILIGHT') {
+          va.shaftMat.uniforms.uColor.value.setHex(0xff9b48);
+          va.shaftMat.uniforms.uIntensity.value = isReal ? 0.24 : 0.16;
+          va.coronaMat.color.setHex(0xff9238);
+          va.coronaMat.opacity = isReal ? 0.85 : 0.60;
+          va.sunCorona.scale.set(640, 640, 1);
+          va.floodMat.uniforms.uColor.value.setHex(0xffdfa8);
+          va.floodMat.uniforms.uIntensity.value = isReal ? 0.22 : 0.15;
+        } else {
+          va.shaftMat.uniforms.uColor.value.setHex(0x60a5fa);
+          va.shaftMat.uniforms.uIntensity.value = isReal ? 0.09 : 0.06;
+          va.coronaMat.color.setHex(0x93c5fd);
+          va.coronaMat.opacity = isReal ? 0.42 : 0.28;
+          va.sunCorona.scale.set(360, 360, 1);
+          va.floodMat.uniforms.uColor.value.setHex(0xdbeafe);
+          va.floodMat.uniforms.uIntensity.value = isReal ? 0.34 : 0.24;
+        }
+        // Align atmospheric shafts along current sun/moon direction
+        _volSunQuat.setFromUnitVectors(_volUpVec, _sunDirNorm);
+        va.shaftMeshes.forEach((m) => {
+          _volSpinQuat.setFromAxisAngle(_volUpVec, m.userData._baseRy || 0);
+          m.quaternion.copy(_volSunQuat).multiply(_volSpinQuat);
+        });
+      }
+    }
     hlrMaskMat.color.setHex(bgHex);
     headlights.forEach((hl) => {
       if (hlOn) {
@@ -10947,10 +12349,16 @@
         }
         if (it.hlrWire) it.hlrWire.visible = true;
       } else if (mode === 'SHADED') {
+        _ensureShadedNormalMap(it);
         it.mesh.material = it.solidMat;
         if (it.edgeLine) it.edgeLine.visible = false;
         if (it.hlrWire) it.hlrWire.visible = false;
+      } else if (mode === 'REAL') {
+        it.mesh.material = getRealMaterialForItem(it);
+        if (it.edgeLine) it.edgeLine.visible = false;
+        if (it.hlrWire) it.hlrWire.visible = false;
       } else {
+        _ensureShadedNormalMap(it);
         it.mesh.material = it.solidMat;
         if (it.edgeLine) it.edgeLine.visible = true;
         if (it.hlrWire) it.hlrWire.visible = false;
@@ -17343,6 +18751,7 @@
     const p = trackPoint(renderS, renderD, 0.03);
     carWorldPos.set(p.px, p.py, p.pz);
     carRoot.position.copy(carWorldPos);
+    updateDynamicShadowsAndVolumetrics((state.simTimeMs || 0) * 0.001);
 
     vecU.set(p.ux, p.uy, p.uz).normalize();
     vecF.set(p.tx, p.ty, p.tz).normalize();
@@ -18511,7 +19920,15 @@
           uGDir: { value: new THREE.Vector2(0.0, 0.0) },
           uGStrength: { value: 0.0 },
           uHeavyBrake: { value: 0.0 },
-          uAspect: { value: 1.0 }
+          uAspect: { value: 1.0 },
+          uCinemaStrength: { value: 0.0 },
+          uShadowTint: { value: new THREE.Vector3(0.94, 0.99, 1.05) },
+          uHighlightTint: { value: new THREE.Vector3(1.06, 1.01, 0.93) },
+          uContrast: { value: 1.08 },
+          uSaturation: { value: 1.09 },
+          uVignette: { value: 0.18 },
+          uBloomLift: { value: 0.05 },
+          uTime: { value: 0.0 }
         },
         vertexShader: `
           varying vec2 vUv;
@@ -18528,56 +19945,112 @@
           uniform float uGStrength;
           uniform float uHeavyBrake;
           uniform float uAspect;
+          uniform float uCinemaStrength;
+          uniform vec3 uShadowTint;
+          uniform vec3 uHighlightTint;
+          uniform float uContrast;
+          uniform float uSaturation;
+          uniform float uVignette;
+          uniform float uBloomLift;
+          uniform float uTime;
           varying vec2 vUv;
+
+          float hash12(vec2 p) {
+            vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return fract((p3.x + p3.y) * p3.z);
+          }
+
+          vec3 applyCinemaGrade(vec3 c, vec2 uv) {
+            if (uCinemaStrength <= 0.001) return c;
+            vec3 orig = c;
+
+            // Ultra-subtle corner anamorphic chromatic dispersion (center 75% stays 100% crisp)
+            vec2 cOff = uv - 0.5;
+            float r2 = dot(cOff, cOff);
+            if (r2 > 0.10) {
+              float ca = (r2 - 0.10) * 0.0032 * uCinemaStrength;
+              float rCh = texture2D(tDiffuse, clamp(uv + cOff * ca, 0.001, 0.999)).r;
+              float bCh = texture2D(tDiffuse, clamp(uv - cOff * ca, 0.001, 0.999)).b;
+              c = vec3(mix(c.r, rCh, 0.65), c.g, mix(c.b, bCh, 0.65));
+            }
+
+            // Soft specular highlight bloom lift (headlights, sparks, sun glints)
+            float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+            float hiMask = smoothstep(0.68, 1.0, luma);
+            c += c * hiMask * uBloomLift;
+
+            // Cinema split-toning (cool teal/indigo shadows <-> warm golden/xenon highlights)
+            vec3 toneWeight = mix(uShadowTint, uHighlightTint, smoothstep(0.12, 0.86, luma));
+            c *= toneWeight;
+
+            // Filmic S-curve contrast (lifted shadow floor + punchy midtones + smooth shoulder)
+            c = clamp(c, 0.0, 1.0);
+            vec3 sCurve = c * c * (3.0 - 2.0 * c);
+            c = mix(c, sCurve, 0.22 * uCinemaStrength);
+            c = (c - 0.5) * uContrast + 0.5;
+            c = max(c, vec3(0.012, 0.014, 0.018));
+
+            // Filmic vibrance / saturation
+            float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+            c = mix(vec3(l2), c, uSaturation);
+
+            // Soft cinema lens vignette
+            float vig = 1.0 - smoothstep(0.24, 0.96, r2 * 1.85) * uVignette;
+            c *= vig;
+
+            // Fine animated 35mm film grain (breaks sky/fog banding without muddying detail)
+            float grain = (hash12(uv * vec2(1280.0, 720.0) + fract(uTime * 17.3)) - 0.5) * 0.018 * uCinemaStrength;
+            c = clamp(c + grain, 0.0, 1.0);
+
+            return mix(orig, c, uCinemaStrength);
+          }
 
           void main() {
             vec4 baseCol = texture2D(tDiffuse, vUv);
-            if (uGStrength <= 0.005) {
-              gl_FragColor = baseCol;
-              return;
+            vec3 col = baseCol.rgb;
+
+            if (uGStrength > 0.005) {
+              // Aspect-normalized offset from forward apex focus (UV y=0 bottom, y=1 top)
+              vec2 delta = vUv - uFocus;
+              vec2 scaled = vec2(delta.x * clamp(uAspect, 0.65, 1.45), delta.y * 1.12);
+              float dist = length(scaled);
+              vec2 radDir = dist > 0.0001 ? normalize(delta) : vec2(0.0, -1.0);
+
+              // Bias slightly toward G-loaded peripheral edge & lower near-field foreground
+              float gAlign = max(0.0, dot(radDir, uGDir));
+              float nearBias = smoothstep(0.45, 0.0, vUv.y) * 0.14;
+              float effDist = dist + gAlign * 0.10 * uGStrength + nearBias * uGStrength;
+
+              // Inner ~80% of forward view = 0.0 (completely sharp), outer 20% ramps smoothly to 1.0
+              float mask = smoothstep(0.42, 0.76, effDist);
+              if (mask > 0.001) {
+                // Smooth 16-tap optical directional G-blur (70% G-force direction + 30% radial near-field outflow)
+                vec2 blurDir = normalize(uGDir * 0.70 + radDir * 0.30 + vec2(0.0001));
+                vec2 perpDir = vec2(-blurDir.y, blurDir.x);
+                float blurLen = (0.012 + 0.026 * uGStrength) * mask * uGStrength;
+
+                vec4 acc = baseCol * 1.35;
+                float wSum = 1.35;
+                for (int i = 1; i <= 15; i++) {
+                  float fi = float(i) / 15.0;
+                  float w = (1.0 - fi * 0.62) * (1.0 - fi * 0.25);
+                  float side = sin(float(i) * 2.39996) * 0.16 * fi;
+                  vec2 off = blurDir * (fi * blurLen) + perpDir * (side * blurLen);
+                  vec2 uvS = clamp(vUv - off, vec2(0.001), vec2(0.999));
+                  acc += texture2D(tDiffuse, uvS) * w;
+                  wSum += w;
+                }
+                col = (acc / wSum).rgb;
+
+                // Subtle G-loaded peripheral compression tint strictly outside the 80% clear zone
+                vec3 vigTint = mix(vec3(0.04, 0.09, 0.16), vec3(0.28, 0.04, 0.06), uHeavyBrake);
+                float vigAmt = mask * mask * uGStrength * 0.28;
+                col = mix(col, vigTint, vigAmt);
+              }
             }
 
-            // Aspect-normalized offset from forward apex focus (UV y=0 bottom, y=1 top)
-            vec2 delta = vUv - uFocus;
-            vec2 scaled = vec2(delta.x * clamp(uAspect, 0.65, 1.45), delta.y * 1.12);
-            float dist = length(scaled);
-            vec2 radDir = dist > 0.0001 ? normalize(delta) : vec2(0.0, -1.0);
-
-            // Bias slightly toward G-loaded peripheral edge & lower near-field foreground
-            float gAlign = max(0.0, dot(radDir, uGDir));
-            float nearBias = smoothstep(0.45, 0.0, vUv.y) * 0.14;
-            float effDist = dist + gAlign * 0.10 * uGStrength + nearBias * uGStrength;
-
-            // Inner ~80% of forward view = 0.0 (completely sharp), outer 20% ramps smoothly to 1.0
-            float mask = smoothstep(0.42, 0.76, effDist);
-            if (mask <= 0.001) {
-              gl_FragColor = baseCol;
-              return;
-            }
-
-            // Smooth 16-tap optical directional G-blur (70% G-force direction + 30% radial near-field outflow)
-            vec2 blurDir = normalize(uGDir * 0.70 + radDir * 0.30 + vec2(0.0001));
-            vec2 perpDir = vec2(-blurDir.y, blurDir.x);
-            float blurLen = (0.012 + 0.026 * uGStrength) * mask * uGStrength;
-
-            vec4 acc = baseCol * 1.35;
-            float wSum = 1.35;
-            for (int i = 1; i <= 15; i++) {
-              float fi = float(i) / 15.0;
-              float w = (1.0 - fi * 0.62) * (1.0 - fi * 0.25);
-              float side = sin(float(i) * 2.39996) * 0.16 * fi;
-              vec2 off = blurDir * (fi * blurLen) + perpDir * (side * blurLen);
-              vec2 uvS = clamp(vUv - off, vec2(0.001), vec2(0.999));
-              acc += texture2D(tDiffuse, uvS) * w;
-              wSum += w;
-            }
-            vec3 col = (acc / wSum).rgb;
-
-            // Subtle G-loaded peripheral compression tint strictly outside the 80% clear zone
-            vec3 vigTint = mix(vec3(0.04, 0.09, 0.16), vec3(0.28, 0.04, 0.06), uHeavyBrake);
-            float vigAmt = mask * mask * uGStrength * 0.28;
-            col = mix(col, vigTint, vigAmt);
-
+            col = applyCinemaGrade(col, vUv);
             gl_FragColor = vec4(col, 1.0);
           }
         `
@@ -18586,6 +20059,43 @@
       _glPostScene.add(quad);
     } else if (_glPostRT.width !== pw || _glPostRT.height !== ph) {
       _glPostRT.setSize(pw, ph);
+    }
+  }
+
+  function _syncCinemaGradingUniforms() {
+    if (!_glPostMat) return;
+    const mode = RENDER_MODES[renderModeIdx];
+    const tod = TIME_MODES[timeModeIdx];
+    const isWireLike = (mode === 'WIRE' || mode === 'WIRE_HLR');
+    const u = _glPostMat.uniforms;
+    u.uTime.value = (state.simTimeMs || 0) * 0.001;
+    if (isWireLike) {
+      u.uCinemaStrength.value = 0.0;
+      return;
+    }
+    const isReal = (mode === 'REAL');
+    u.uCinemaStrength.value = isReal ? 1.0 : 0.72;
+    if (tod === 'DAY') {
+      u.uShadowTint.value.set(0.94, 0.99, 1.05);
+      u.uHighlightTint.value.set(1.06, 1.01, 0.93);
+      u.uContrast.value = isReal ? 1.08 : 1.05;
+      u.uSaturation.value = isReal ? 1.10 : 1.06;
+      u.uVignette.value = isReal ? 0.18 : 0.12;
+      u.uBloomLift.value = isReal ? 0.06 : 0.04;
+    } else if (tod === 'TWILIGHT') {
+      u.uShadowTint.value.set(0.90, 0.92, 1.09);
+      u.uHighlightTint.value.set(1.13, 0.98, 0.84);
+      u.uContrast.value = isReal ? 1.11 : 1.07;
+      u.uSaturation.value = isReal ? 1.14 : 1.09;
+      u.uVignette.value = isReal ? 0.24 : 0.16;
+      u.uBloomLift.value = isReal ? 0.10 : 0.07;
+    } else {
+      u.uShadowTint.value.set(0.88, 0.97, 1.12);
+      u.uHighlightTint.value.set(1.05, 1.02, 0.98);
+      u.uContrast.value = isReal ? 1.12 : 1.08;
+      u.uSaturation.value = isReal ? 1.08 : 1.05;
+      u.uVignette.value = isReal ? 0.26 : 0.18;
+      u.uBloomLift.value = isReal ? 0.12 : 0.08;
     }
   }
 
@@ -18606,6 +20116,19 @@
     _glPostMat.uniforms.uGStrength.value = gNorm;
     _glPostMat.uniforms.uHeavyBrake.value = Math.max(0, Math.min(1, (-gLong - 0.85) / 2.0));
     _glPostMat.uniforms.uAspect.value = camera.aspect || 1.0;
+    _syncCinemaGradingUniforms();
+
+    renderer.setRenderTarget(_glPostRT);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    renderer.render(_glPostScene, _glPostCam);
+  }
+
+  function renderCinemaPostPass() {
+    ensureDriverGLPost();
+    _glPostMat.uniforms.uGStrength.value = 0.0;
+    _glPostMat.uniforms.uAspect.value = camera.aspect || 1.0;
+    _syncCinemaGradingUniforms();
 
     renderer.setRenderTarget(_glPostRT);
     renderer.render(scene, camera);
@@ -19241,7 +20764,12 @@
     } else if (window._driverGLActive) {
       renderDriverGLShaderPass();
     } else {
-      renderer.render(scene, camera);
+      const _rmNow = RENDER_MODES[renderModeIdx];
+      if (_rmNow === 'REAL' || _rmNow === 'SHADED' || _rmNow === 'HYBRID') {
+        renderCinemaPostPass();
+      } else {
+        renderer.render(scene, camera);
+      }
       if (window._driverGActive) renderDriverGTunnelVignette();
     }
     if (typeof renderRecordingCompositeFrame === 'function') renderRecordingCompositeFrame();
