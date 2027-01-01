@@ -3197,6 +3197,12 @@
     background: rgba(225, 29, 72, 0.28);
     color: #ffe4e6;
   }
+  .btn.strat-challenge {
+    border-color: rgba(249, 115, 22, 0.92);
+    color: #fff7ed;
+    background: linear-gradient(135deg, rgba(194, 65, 12, 0.65), rgba(220, 38, 38, 0.58));
+    box-shadow: 0 0 12px rgba(249, 115, 22, 0.35);
+  }
   .btn.strat-learn {
     border-color: rgba(56, 189, 248, 0.78);
     background: rgba(14, 165, 233, 0.24);
@@ -3969,7 +3975,7 @@
       <button class="btn drv-btn" id="btnDriver" title="ドライバー＆ペルソナ切替 (U): 走法・ブレーキ・タイヤ管理特性が変化">DRV: 黒田 誠</button>
       <button class="btn aero-btn" id="btnAero" title="空力パッケージ切替 (AERO): LOW(最高速) / MID(標準) / HIGH(高ダウンフォース)">AERO: MID</button>
       <button class="btn" id="btnDrs" title="DRS可変リアウイング切替 (Z): ストレートで空気抵抗-17%">DRS: AUTO</button>
-      <button class="btn strat-race" id="btnStrategy" title="思考モード切替 (E): レース中 / 予選アタック / 精密学習">思考: レース</button>
+      <button class="btn strat-race" id="btnStrategy" title="思考モード切替 (E): レース中 / 予選アタック / 記録挑戦 / 精密学習">思考: レース</button>
       <button class="btn" id="btnPit" title="ピットイン予約 / 解除 (X): タイヤ交換 & 給油">BOX IN</button>
       <button class="btn mid-import" id="btnMidImport" title="走行中に学習データ / パッチJSONを取り込む（一時停止）">学習取込</button>
       <button class="btn mid-backup" id="btnMidBackup" title="ここまでの学習データをフルバックアップ（走行一時停止）">フル保存</button>
@@ -11916,12 +11922,13 @@
     btn.addEventListener('click', () => setTargetFps(Number(btn.getAttribute('data-fps'))));
   });
 
-  // ===== AI 思考モード (RACE: レース中 / QUALIFY: 予選アタック / LEARN: 精密学習) =====
-  const AI_STRATEGY_MODES = ['RACE', 'QUALIFY', 'LEARN'];
+  // ===== AI 思考モード (RACE: レース中 / QUALIFY: 予選アタック / CHALLENGE: 記録挑戦 / LEARN: 精密学習) =====
+  const AI_STRATEGY_MODES = ['RACE', 'QUALIFY', 'CHALLENGE', 'LEARN'];
   const AI_STRATEGY_LABELS = {
-    RACE:    { btn: '思考: レース', cls: 'strat-race',    toast: '思考モード: レース中（タイヤ管理・燃料消費・熱ダレ誤学習保護）' },
-    QUALIFY: { btn: '思考: 予選',   cls: 'strat-qualify', toast: '思考モード: 予選アタック（軽量8kg・最適タイヤ温度・100%全開）' },
-    LEARN:   { btn: '思考: 学習',   cls: 'strat-learn',   toast: '思考モード: 精密学習（一定車重・最適温度固定で純粋学習）' }
+    RACE:      { btn: '思考: レース',   cls: 'strat-race',      toast: '思考モード: レース中（タイヤ管理・燃料消費・熱ダレ誤学習保護）' },
+    QUALIFY:   { btn: '思考: 予選',     cls: 'strat-qualify',   toast: '思考モード: 予選アタック（軽量8kg・ソフト装着・100%全開）' },
+    CHALLENGE: { btn: '思考: 記録挑戦', cls: 'strat-challenge', toast: '思考モード: 記録挑戦（失敗しても萎縮せずやり方を変えてコースレコード更新を狙う）' },
+    LEARN:     { btn: '思考: 学習',     cls: 'strat-learn',     toast: '思考モード: 精密学習（一定車重・最適温度固定で純粋学習）' }
   };
   let aiStrategyMode = 'RACE';
 
@@ -11931,7 +11938,7 @@
       const el = document.getElementById(id);
       if (!el) return;
       el.textContent = info.btn;
-      el.classList.remove('strat-race', 'strat-qualify', 'strat-learn');
+      el.classList.remove('strat-race', 'strat-qualify', 'strat-challenge', 'strat-learn');
       el.classList.add(info.cls);
     });
   }
@@ -11939,9 +11946,11 @@
   function setAiStrategyMode(mode, silent = false) {
     if (!AI_STRATEGY_LABELS[mode]) mode = 'RACE';
     aiStrategyMode = mode;
-    if (mode === 'QUALIFY') {
+    if (mode === 'QUALIFY' || mode === 'CHALLENGE') {
       state.fuelKg = 8.0;
-      if (state.tireTemp) state.tireTemp = [94, 94, 95, 95];
+      state.tireCompound = 'SOFT';
+      if (typeof isNoWearMode === 'function' && isNoWearMode()) state.tireLife = 100;
+      if (state.tireTemp) state.tireTemp = [95, 95, 96, 96];
     } else if (mode === 'LEARN') {
       state.fuelKg = 15.0;
       if (state.tireTemp) state.tireTemp = [95, 95, 95, 95];
@@ -14650,6 +14659,47 @@
         }
       }
     } else if (offTrack) {
+      // When PATCH PROTECT is ON, preserve the proven setup instead of ratcheting speedScale downward forever!
+      if (patchProtectEnabled && !hitWall) {
+        if (emitLog) brain.lastLog = `パッチ保護中: コース外通過(設定維持): ${secName}`;
+        return;
+      }
+      // Challenger / Record-Hunting Mindset: one off-track (without wall hit) pivots line & technique instead of shrinking back!
+      const _isChallengeMode = (typeof aiStrategyMode === 'string' && aiStrategyMode === 'CHALLENGE');
+      if (_isChallengeMode && !hitWall && (b.offStreak || 0) < 2) {
+        b.offStreak = (b.offStreak || 0) + 1;
+        b.cleanStreak = 0;
+        const dirC = avgDOff !== 0 ? Math.sign(avgDOff) : 1;
+        const next1 = bins[(prevIdx + 1) % n];
+        const styleIdx = (b.retryStyle || 0) % 3;
+        b.retryStyle = styleIdx + 1;
+        if (styleIdx === 0) {
+          // Pivot line decisively away from off-track side while keeping pace high
+          b.lineBias = Math.max(-2.8, Math.min(2.8, b.lineBias - dirC * 0.48));
+          prev1.lineBias = Math.max(-2.8, Math.min(2.8, prev1.lineBias - dirC * 0.30));
+          b.speedScale = Math.max(0.72, usedSS - 0.012);
+          b.exploreStep = Math.max(0.010, b.exploreStep || 0.016);
+          if (emitLog) brain.lastLog = `失敗→ライン変えて再挑戦(萎縮なし): ${secName}`;
+        } else if (styleIdx === 1) {
+          // Brake slightly earlier to rotate cleanly, then attack exit harder (+1.2%)
+          prev1.brakeMargin = Math.max(9.5, prev1.brakeMargin - 0.45);
+          prev1.brakeAggro = Math.min(1.25, (prev1.brakeAggro || 1.0) + 0.06);
+          b.lineBias = Math.max(-2.8, Math.min(2.8, b.lineBias - dirC * 0.32));
+          next1.speedScale = Math.min(1.28, next1.speedScale + 0.012);
+          if (emitLog) brain.lastLog = `失敗→進入整えて脱出+1.2%攻め: ${secName}`;
+        } else {
+          // Reset timid ceiling and retry with softer trail-braking + fresh line
+          b.failScale = null;
+          prev1.brakeAggro = Math.max(0.84, (prev1.brakeAggro || 1.0) - 0.05);
+          b.lineBias = Math.max(-2.8, Math.min(2.8, b.lineBias - dirC * 0.40));
+          b.speedScale = Math.max(0.72, usedSS - 0.008);
+          b.exploreStep = Math.max(0.012, b.exploreStep || 0.016);
+          if (emitLog) brain.lastLog = `失敗→アプローチ変更で再チャレンジ: ${secName}`;
+        }
+        b.status = 1;
+        brain.updates++;
+        return;
+      }
       // Off-track or wall hit: decisively decelerate (+ 4 fine approach bins back ≈ 200m) until car stays inside track,
       // record upper failure bound & halve exploration step for precise edge re-attack on later laps
       b.offStreak = (b.offStreak || 0) + 1;
@@ -14679,12 +14729,7 @@
       b.exploreStep = Math.max(0.0025, (b.exploreStep || 0.020) * 0.55);
       b.status = 2;
       brain.updates++;
-      if (patchProtectEnabled && brain.pdca && Array.isArray(brain.pdca.bestLapSnapshot) && brain.pdca.bestLapSnapshot.length === n) {
-        [prevIdx, (prevIdx - 1 + n) % n, (prevIdx - 2 + n) % n, (prevIdx - 3 + n) % n, (prevIdx - 4 + n) % n].forEach((kIdx) => {
-          const kb = bins[kIdx];
-          brain.pdca.bestLapSnapshot[kIdx] = { speedScale: kb.speedScale, brakeMargin: kb.brakeMargin, brakeAggro: kb.brakeAggro || 1.0, lineBias: kb.lineBias };
-        });
-      }
+      // Keep bestLapSnapshot intact so temporary wall/off-track trims never permanently degrade the PB baseline
       if (emitLog) {
         brain.lastLog = `コース外減速(4区間前倒し): ${secName} (-${(drop * 100).toFixed(1)}%)`;
       }
@@ -14705,21 +14750,62 @@
         if (emitLog) brain.lastLog = `上限微解放・再アタック準備: ${secName}`;
       }
 
-      const overSlip = maxGrip > 1.10 || maxSlip > 0.145;
-      const mildSlip = !overSlip && (maxGrip > 1.03 || maxSlip > 0.115);
-      const gradientSlowdown = !exploreLocked && !overSlip && !wasSingleBest &&
+      const _isChallengeStrat = (typeof aiStrategyMode === 'string' && aiStrategyMode === 'CHALLENGE');
+      const _isQualAttack = _isChallengeStrat || (typeof aiStrategyMode === 'string' && aiStrategyMode === 'QUALIFY') || (typeof isNoWearMode === 'function' && isNoWearMode());
+      const overSlip = maxGrip > (_isQualAttack ? 1.16 : 1.10) || maxSlip > (_isQualAttack ? 0.165 : 0.145);
+      const mildSlip = !overSlip && (maxGrip > (_isQualAttack ? 1.07 : 1.03) || maxSlip > (_isQualAttack ? 0.130 : 0.115));
+      const gradientSlowdown = !exploreLocked && !_isChallengeStrat && !overSlip && !wasSingleBest &&
         b.lastSegDur !== null && (b.lastDeltaSS || 0) > 0.0012 && segDur > b.lastSegDur + 0.006;
 
-      if (overSlip) {
-        b.failScale = b.failScale === null ? usedSS + 0.008 : Math.min(b.failScale, usedSS + 0.008);
-        const trim = b.fineMode ? 0.012 : 0.020;
-        b.speedScale = Math.max(0.64, usedSS - trim);
-        prev1.brakeMargin = Math.max(10.8, prev1.brakeMargin - (b.fineMode ? 0.25 : 0.42));
-        b.exploreStep = Math.max(0.002, (b.exploreStep || 0.020) * 0.65);
-        b.lastDeltaSS = -trim;
-        b.status = 2;
-        brain.updates++;
-        if (emitLog) brain.lastLog = `限界スリップ精密調整(-${(trim * 100).toFixed(1)}%): ${secName}`;
+      if (overSlip && !patchProtectEnabled) {
+        if (_isChallengeStrat || aiStrategyMode === 'QUALIFY') {
+          // Record-Chasing Adaptive Pivot: slipped! Change line/braking approach and keep attacking!
+          const next1 = bins[(prevIdx + 1) % n];
+          const pStyle = (b.retryStyle || 0) % 4;
+          b.retryStyle = pStyle + 1;
+          const slipDir = avgDOff !== 0 ? Math.sign(avgDOff) : ((pStyle % 2 === 0) ? 1 : -1);
+          if (pStyle === 0) {
+            // Pivot line to open corner radius + keep pushing speed (+0.6%)
+            b.lineBias = Math.max(-2.8, Math.min(2.8, b.lineBias - slipDir * 0.36));
+            prev1.brakeAggro = Math.max(0.84, (prev1.brakeAggro || 1.0) - 0.04);
+            b.speedScale = Math.min(1.28, usedSS + 0.006);
+            b.lastDeltaSS = 0.006;
+            if (emitLog) brain.lastLog = `スリップ→ライン変更＋再攻め(+0.6%): ${secName}`;
+          } else if (pStyle === 1) {
+            // Rotate earlier under harder braking, then fire harder out of the corner (+1.2% exit!)
+            prev1.brakeMargin = Math.max(9.8, prev1.brakeMargin - 0.35);
+            prev1.brakeAggro = Math.min(1.25, (prev1.brakeAggro || 1.0) + 0.05);
+            next1.speedScale = Math.min(1.28, next1.speedScale + 0.012);
+            b.lastDeltaSS = 0;
+            if (emitLog) brain.lastLog = `スリップ→やり方変更(進入安定→脱出+1.2%攻め): ${secName}`;
+          } else if (pStyle === 2) {
+            // Deeper late braking + apex line tweak with minimal apex trim
+            prev1.brakeMargin = Math.min(24.5, prev1.brakeMargin + 0.45);
+            b.lineBias = Math.max(-2.8, Math.min(2.8, b.lineBias + slipDir * 0.24));
+            b.speedScale = Math.max(0.70, usedSS - 0.005);
+            b.lastDeltaSS = -0.005;
+            if (emitLog) brain.lastLog = `スリップ→レイトブレーキ突っ込み挑戦: ${secName}`;
+          } else {
+            // Break old ceiling & re-attack boldly (+0.9%)
+            b.failScale = null;
+            b.exploreStep = Math.max(0.014, b.exploreStep || 0.016);
+            b.speedScale = Math.min(1.28, usedSS + 0.009);
+            b.lastDeltaSS = 0.009;
+            if (emitLog) brain.lastLog = `スリップ→上限リセットで再チャレンジ(+0.9%): ${secName}`;
+          }
+          b.status = 1;
+          brain.updates++;
+        } else {
+          b.failScale = b.failScale === null ? usedSS + 0.008 : Math.min(b.failScale, usedSS + 0.008);
+          const trim = b.fineMode ? 0.012 : 0.020;
+          b.speedScale = Math.max(0.64, usedSS - trim);
+          prev1.brakeMargin = Math.max(10.8, prev1.brakeMargin - (b.fineMode ? 0.25 : 0.42));
+          b.exploreStep = Math.max(0.002, (b.exploreStep || 0.020) * 0.65);
+          b.lastDeltaSS = -trim;
+          b.status = 2;
+          brain.updates++;
+          if (emitLog) brain.lastLog = `限界スリップ精密調整(-${(trim * 100).toFixed(1)}%): ${secName}`;
+        }
       } else if (gradientSlowdown) {
         // Directional gradient reversal: previous speed push slowed this bin (understeer/scrub) -> damp & backtrack
         const back = Math.max(0.0015, Math.min(0.016, b.lastDeltaSS * 0.55));
@@ -15000,7 +15086,7 @@
           });
           brain.lastLog = `Top30区間合成棄却: ${h.cornerName} [記録${topCnt}/30周]`;
         }
-      } else if (h.type === 'QUALIFYING_PUSH' || h.type === 'PRECISION_BOTTLENECK_NUDGE') {
+      } else if (h.type === 'QUALIFYING_PUSH' || h.type === 'PRECISION_BOTTLENECK_NUDGE' || h.type === 'RECORD_CHALLENGE_ATTACK') {
         const lapImproved = pdca.bestLapSec !== null && lapSec < pdca.bestLapSec - 0.02;
         if (lapImproved || (lapOffCount === 0 && lapSec <= h.prevLapSec + 0.05)) {
           pdca.adopted++;
@@ -15021,22 +15107,27 @@
             pdca.bestLapSnapshot = bins.map((b) => ({ speedScale: b.speedScale, brakeMargin: b.brakeMargin, brakeAggro: b.brakeAggro || 1.0, lineBias: b.lineBias }));
           }
           const isQP = h.type === 'QUALIFYING_PUSH';
-          brain.lastLog = `${isQP ? 'QUALIFYING_PUSH採用' : '局所ボトルネック微攻め採用'}(${dStr}) [採${pdca.adopted}/棄${pdca.rejected}]`;
-          if (emitToast) showToast(`${isQP ? '⚡ QUALIFYING_PUSH採用!' : '局所ボトルネック微攻め採用!'} (${dStr})`);
+          const isRC = h.type === 'RECORD_CHALLENGE_ATTACK';
+          const tagOk = isRC ? `🔥記録挑戦成功[${h.label || '攻め'}]` : (isQP ? 'QUALIFYING_PUSH採用' : '局所ボトルネック微攻め採用');
+          brain.lastLog = `${tagOk}(${dStr}) [採${pdca.adopted}/棄${pdca.rejected}]`;
+          if (emitToast) showToast(`${tagOk}! (${dStr})`);
         } else {
           const isQP = h.type === 'QUALIFYING_PUSH';
+          const isRC = h.type === 'RECORD_CHALLENGE_ATTACK';
           pdca.rejected++;
           pdca.stagnantLaps++;
+          // Restore full backup on rejected attack so failed experiments never drag down baseline speed
           h.idxList.forEach((idx, k) => {
-            if ((lapBinOffs[idx] || 0) === 0) {
+            if (isRC || (lapBinOffs[idx] || 0) === 0) {
               bins[idx].speedScale = h.backup[k].speedScale;
               bins[idx].brakeMargin = h.backup[k].brakeMargin;
               bins[idx].brakeAggro = h.backup[k].brakeAggro || 1.0;
               bins[idx].lineBias = h.backup[k].lineBias;
             }
           });
-          brain.lastLog = `${isQP ? 'QUALIFYING_PUSH棄却(安全復元)' : '局所ボトルネック微攻め棄却(安全戻し)'} [採${pdca.adopted}/棄${pdca.rejected}]`;
-          if (emitToast && isQP) showToast('QUALIFYING_PUSH 棄却 → 元の設定へ復元');
+          const tagNg = isRC ? `記録挑戦→次案へ切替(${h.label || ''})` : (isQP ? 'QUALIFYING_PUSH棄却(安全復元)' : '局所ボトルネック微攻め棄却(安全戻し)');
+          brain.lastLog = `${tagNg} [採${pdca.adopted}/棄${pdca.rejected}]`;
+          if (emitToast && (isQP || isRC)) showToast(isRC ? '失敗→基準復元して別アプローチで再挑戦!' : 'QUALIFYING_PUSH 棄却 → 元の設定へ復元');
         }
       } else {
         const newWin3 = h.idxList.reduce((acc, idx) => acc + (lapBinDurs[idx] || 0), 0);
@@ -15176,6 +15267,111 @@
             return;
           }
         }
+      }
+    }
+
+    // 🔥 Record-Chasing Challenger PDCA (思考: 記録挑戦):
+    // Never shies away after a failed lap — restores fastest baseline if needed and launches a rotating
+    // new attack tactic (line change / late braking / exit boost / full-attack) on the top 2-3 corners!
+    if (typeof aiStrategyMode === 'string' && aiStrategyMode === 'CHALLENGE' && pdca.stagnantLaps >= 1) {
+      if (pdca.bestLapSnapshot && pdca.stagnantLaps >= 2) {
+        pdca.bestLapSnapshot.forEach((snap, idx) => {
+          bins[idx].speedScale = snap.speedScale;
+          bins[idx].brakeMargin = snap.brakeMargin;
+          bins[idx].brakeAggro = snap.brakeAggro || 1.0;
+          bins[idx].lineBias = snap.lineBias;
+        });
+      }
+      const cands = [];
+      for (let i = 0; i < n; i++) {
+        const sMid = ((i + 0.5) / n) * len;
+        const k = Math.abs(sampler(sMid).signedKappa);
+        if (k > 0.0032 && bins[i].speedScale < 1.26) {
+          cands.push({ i, k, sMid, score: (1.08 - (bins[i].lastMaxGrip || 0.80)) * (1 + k * 55) + (Math.random() * 0.12) });
+        }
+      }
+      cands.sort((a, b) => b.score - a.score);
+      const picked = [];
+      for (const c of cands) {
+        if (picked.every((p) => Math.min(Math.abs(p.i - c.i), n - Math.abs(p.i - c.i)) >= 5)) {
+          picked.push(c);
+          if (picked.length >= 3) break;
+        }
+      }
+      if (picked.length > 0) {
+        const idxSet = new Set();
+        picked.forEach((c) => {
+          for (let d = -2; d <= 2; d++) idxSet.add((c.i + d + n) % n);
+        });
+        const idxList = Array.from(idxSet);
+        const backup = idxList.map((idx) => ({
+          speedScale: bins[idx].speedScale,
+          brakeMargin: bins[idx].brakeMargin,
+          brakeAggro: bins[idx].brakeAggro || 1.0,
+          lineBias: bins[idx].lineBias
+        }));
+        const tactic = (pdca.challengeTactic || 0) % 4;
+        pdca.challengeTactic = tactic + 1;
+        let tacticLabel = '';
+        if (tactic === 0) {
+          tacticLabel = 'ライン変革+高速進入(+1.4%)';
+          picked.forEach((c) => {
+            const signK = Math.sign(sampler(c.sMid).signedKappa || 1);
+            for (let d = -2; d <= 2; d++) {
+              const idx = (c.i + d + n) % n;
+              bins[idx].speedScale = Math.min(1.28, bins[idx].speedScale + 0.014);
+              bins[idx].lineBias = Math.max(-2.8, Math.min(2.8, bins[idx].lineBias + (d <= 0 ? -signK * 0.35 : signK * 0.25)));
+              bins[idx].failScale = null;
+              bins[idx].status = 1;
+            }
+          });
+        } else if (tactic === 1) {
+          tacticLabel = 'レイトブレーキ突っ込み攻め(+1.1%)';
+          picked.forEach((c) => {
+            for (let d = -2; d <= 1; d++) {
+              const idx = (c.i + d + n) % n;
+              bins[idx].brakeMargin = Math.min(24.5, bins[idx].brakeMargin + 0.85);
+              bins[idx].brakeAggro = Math.min(1.25, (bins[idx].brakeAggro || 1.0) + 0.06);
+              bins[idx].speedScale = Math.min(1.28, bins[idx].speedScale + 0.011);
+              bins[idx].failScale = null;
+              bins[idx].status = 1;
+            }
+          });
+        } else if (tactic === 2) {
+          tacticLabel = '脱出重視・立ち上がり全開(+1.8%)';
+          picked.forEach((c) => {
+            const entryIdx = (c.i - 1 + n) % n;
+            bins[entryIdx].brakeMargin = Math.max(9.8, bins[entryIdx].brakeMargin - 0.30);
+            for (let d = 0; d <= 2; d++) {
+              const idx = (c.i + d + n) % n;
+              bins[idx].speedScale = Math.min(1.28, bins[idx].speedScale + (d === 0 ? 0.008 : 0.018));
+              bins[idx].failScale = null;
+              bins[idx].status = 1;
+            }
+          });
+        } else {
+          tacticLabel = '全開レコードアタック(+1.6%)';
+          idxList.forEach((idx) => {
+            bins[idx].speedScale = Math.min(1.28, bins[idx].speedScale + 0.016);
+            bins[idx].brakeMargin = Math.min(24.5, bins[idx].brakeMargin + 0.50);
+            bins[idx].failScale = null;
+            bins[idx].exploreStep = Math.max(0.014, bins[idx].exploreStep || 0.016);
+            bins[idx].status = 1;
+          });
+        }
+        pdca.active = {
+          type: 'RECORD_CHALLENGE_ATTACK',
+          label: tacticLabel,
+          targetBin: picked[0].i,
+          idxList,
+          backup,
+          prevWin3: 0,
+          prevLapSec: lapSec,
+          cornerName: `${picked.length}箇所`
+        };
+        brain.lastLog = `🔥記録挑戦: ${tacticLabel} (${picked.length}コーナー) [採${pdca.adopted}/棄${pdca.rejected}]`;
+        if (emitToast) showToast(`🔥 記録挑戦: ${tacticLabel}`);
+        return;
       }
     }
 
@@ -16226,57 +16422,68 @@
       }
       const _drvHiddenPace = _pHt.paceMult * (1.0 + (state._drvPaceNoise || 0)) * ((state._drvMistakeTimer || 0) > 0 ? 0.93 : 1.0);
       const isRaceStrat = (aiStrategyMode === 'RACE');
-      const isQualStrat = (aiStrategyMode === 'QUALIFY');
+      const isQualStrat = (aiStrategyMode === 'QUALIFY' || aiStrategyMode === 'CHALLENGE');
       // RACE mode: persona-specific tire thermal management threshold (97°C Tire Whisperer .. 108°C Quali Specialist)
       const _mgmtThr = drvP.tireMgmtTemp || 101.0;
       const tireMgmtFactor = (isRaceStrat && avgTireT > _mgmtThr)
         ? Math.max(0.945, 1.0 - (avgTireT - _mgmtThr) * 0.0032)
         : 1.0;
       state.tireMgmtActive = (isRaceStrat && avgTireT > _mgmtThr);
-      const aiThermalScale = isQualStrat
-        ? 1.02
+      const isQualEnv = isQualStrat || isNoWearMode();
+      const aiThermalScale = isQualEnv
+        ? 1.035
         : (avgTireT < 86
           ? (0.93 + Math.max(0, avgTireT - 62) / 24 * 0.07)
           : (avgTireT <= 105 ? 1.0 : Math.max(0.92, 1.0 - (avgTireT - 105) * 0.0045))) * tireMgmtFactor;
-      const _compInfo = TIRE_COMPOUNDS[state.tireCompound] || TIRE_COMPOUNDS.MEDIUM;
-      const _lifeFrac = Math.max(0, Math.min(1, (state.tireLife ?? 100) / 100));
+      const _effCompKey = isQualEnv ? 'SOFT' : state.tireCompound;
+      const _compInfo = TIRE_COMPOUNDS[_effCompKey] || TIRE_COMPOUNDS.MEDIUM;
+      const _lifeFrac = isNoWearMode() ? 1.0 : Math.max(0, Math.min(1, (state.tireLife ?? 100) / 100));
       const aiWearScale = 0.91 + 0.09 * Math.pow(_lifeFrac, 0.72);
       const aiDirtyScale = (1.0 - (state.dirtyAirFactor || 0) * 0.08) * _compInfo.muMult * aiWearScale;
+      const vTopCap = isQualEnv ? 93 : 88;
+      const qualTrackBoost = isQualEnv ? 1.085 : 1.0;
       const physCornerCap = (t) => {
         const absK = Math.abs(t.signedKappa || 0);
-        if (absK < 0.0018) return 86;
+        if (absK < 0.0018) return vTopCap;
         // Driver Cornering Skill (30..99) sets usable Pacejka peak-grip envelope on ANY course
         const crnSkill = (typeof driverSkills === 'object' && driverSkills.traits) ? driverSkills.traits.cornering : 70;
-        // Planted GT500 cornering envelope (1.24..1.46) scaled by live tire thermal grip & dirty air
-        const muAi = (1.24 + Math.max(0, Math.min(1, (crnSkill - 35) / 60)) * 0.22) * aiThermalScale * aiDirtyScale * (drvP.cornerMu || 1.0) * _drvHiddenPace;
+        // Authentic GT500 slick envelope: Race 1.26..1.48, Qualifying/Time-Attack up to ~1.60 (within 1.62..1.73 Pacejka peak)
+        const baseMuSpan = isQualEnv
+          ? (1.34 + Math.max(0, Math.min(1, (crnSkill - 35) / 60)) * 0.25)
+          : (1.24 + Math.max(0, Math.min(1, (crnSkill - 35) / 60)) * 0.22);
+        const muAi = baseMuSpan * aiThermalScale * aiDirtyScale * (drvP.cornerMu || 1.0) * _drvHiddenPace;
         const dynMass = P.mass + (Number.isFinite(state.fuelKg) ? state.fuelKg : 15.0);
         const aeroTerm = muAi * (0.5 * P.rho * P.clA) / dynMass;
         const bankBoost = P.g * Math.sin(t.bank || 0) * 1.15;
         const denom = Math.max(0.0008, absK - aeroTerm);
-        return Math.min(86, Math.max(17, Math.sqrt((muAi * P.g + bankBoost) / denom)));
+        return Math.min(vTopCap, Math.max(17, Math.sqrt((muAi * P.g + bankBoost) / denom)));
       };
-      // Honor learned speedScale down to 0.62 (never floor at 0.92!) so off-track learning genuinely slows dangerous corners
-      const effScaleNow = Math.min(1.05, Math.max(0.62, lpNow.speedScale));
-      let targetSpeed = Math.min(trk.targetSpeedMps * lpNow.speedScale, physCornerCap(trk) * effScaleNow);
+      // Honor learned speedScale down to 0.62 and allow full Qualifying push up to 1.14
+      const effScaleNow = Math.min(isQualEnv ? 1.14 : 1.06, Math.max(0.62, lpNow.speedScale));
+      let targetSpeed = Math.min(trk.targetSpeedMps * qualTrackBoost * lpNow.speedScale, physCornerCap(trk) * effScaleNow);
       const aiTune = (typeof getAiControlTuning === 'function') ? getAiControlTuning() : {
         brakeAeroScale: 1.0, throttleGain: 0.62, kerbTractionCap: 0.58, lineFeedforwardGain: 1.18, exitTractionMargin: 0.62
       };
       if (activeCourse === 'suzuka' || activeCourse === 'test') {
         const brkSkill = (typeof driverSkills === 'object' && driverSkills.traits) ? driverSkills.traits.braking : 70;
         const dynMassBrk = P.mass + (Number.isFinite(state.fuelKg) ? state.fuelKg : 15.0);
-        const aeroBrkBoost = Math.min(7.5, ((0.5 * P.rho * P.clA * state.speed * state.speed) / dynMassBrk) * 0.48 * aiTune.brakeAeroScale);
-        const maxSafeBrk = (12.2 + Math.max(0, Math.min(1, (brkSkill - 35) / 60)) * 2.2) * aiThermalScale + aeroBrkBoost;
-        const baseBrkDecel = Math.max(8.5, Math.min(maxSafeBrk * (drvP.brakePoint || 1.0), Math.max(lpNow.brakeMargin, 9.0) * aiThermalScale * (drvP.brakePoint || 1.0) + aeroBrkBoost * 0.60));
+        const aeroBrkBoost = Math.min(8.5, ((0.5 * P.rho * P.clA * state.speed * state.speed) / dynMassBrk) * 0.52 * aiTune.brakeAeroScale);
+        const maxSafeBrk = (isQualEnv
+          ? (13.6 + Math.max(0, Math.min(1, (brkSkill - 35) / 60)) * 2.6)
+          : (12.2 + Math.max(0, Math.min(1, (brkSkill - 35) / 60)) * 2.2)) * aiThermalScale + aeroBrkBoost;
+        const brkAeroShare = isQualEnv ? 0.78 : 0.60;
+        const brkQualMult = isQualEnv ? 1.10 : 1.0;
+        const baseBrkDecel = Math.max(8.5, Math.min(maxSafeBrk * (drvP.brakePoint || 1.0), Math.max(lpNow.brakeMargin, 9.0) * brkQualMult * aiThermalScale * (drvP.brakePoint || 1.0) + aeroBrkBoost * brkAeroShare));
         for (const look of [12, 24, 38, 55, 75, 100, 130, 165, 205]) {
           const lt = sampleTrack(state.s + look);
           const lpLook = sampleLearnedParams(activeCourse, state.s + look);
-          const effScaleLook = Math.min(1.08, Math.max(0.62, lpLook.speedScale));
-          const lookTarget = Math.min(lt.targetSpeedMps * lpLook.speedScale, physCornerCap(lt) * effScaleLook);
-          const lookBrkDecel = Math.max(8.5, Math.min(baseBrkDecel, Math.max(lpLook.brakeMargin, 9.0) * aiThermalScale * (drvP.brakePoint || 1.0) + aeroBrkBoost * 0.55));
+          const effScaleLook = Math.min(isQualEnv ? 1.16 : 1.08, Math.max(0.62, lpLook.speedScale));
+          const lookTarget = Math.min(lt.targetSpeedMps * qualTrackBoost * lpLook.speedScale, physCornerCap(lt) * effScaleLook);
+          const lookBrkDecel = Math.max(8.5, Math.min(baseBrkDecel, Math.max(lpLook.brakeMargin, 9.0) * brkQualMult * aiThermalScale * (drvP.brakePoint || 1.0) + aeroBrkBoost * (brkAeroShare - 0.05)));
           const allowSpd = Math.sqrt(Math.max(14, lookTarget * lookTarget) + 2 * lookBrkDecel * look);
           if (allowSpd < targetSpeed) targetSpeed = allowSpd;
         }
-        targetSpeed = Math.min(86, Math.max(16, targetSpeed));
+        targetSpeed = Math.min(vTopCap, Math.max(16, targetSpeed));
       } else {
         const ovalBase = (t) => Math.min(Math.abs(t.signedKappa) > 0.001 ? 56 : 79, physCornerCap(t));
         targetSpeed = ovalBase(trk) * Math.min(1.05, lpNow.speedScale);
@@ -16608,7 +16815,7 @@
         const liftTarget = (state.pitServiceTimer > 0.35 && state.pitServiceTimer < state.pitServiceDur - 0.55) ? 0.16 : 0.0;
         state.pitJackLift += (liftTarget - state.pitJackLift) * Math.min(1, dt * 10);
         // Refuel progress (to 45.0kg in RACE, 8.0kg in QUALIFY, 15.0kg in LEARN)
-        const targetFuel = aiStrategyMode === 'QUALIFY' ? 8.0 : (aiStrategyMode === 'LEARN' ? 15.0 : 45.0);
+        const targetFuel = (aiStrategyMode === 'QUALIFY' || aiStrategyMode === 'CHALLENGE') ? 8.0 : (aiStrategyMode === 'LEARN' ? 15.0 : 45.0);
         const fProg = Math.max(0, Math.min(1, (state.pitServiceTimer - 0.4) / (state.pitServiceDur - 1.0)));
         state.fuelKg = state.pitStartFuelKg + (targetFuel - state.pitStartFuelKg) * fProg;
         // 4-wheel impact wrench SFX stages
@@ -17089,7 +17296,7 @@
       }
     } else {
       // QUALIFY / LEARN modes: hold tires smoothly inside the optimal peak-grip thermal window (~94-96°C)
-      const targetT = aiStrategyMode === 'QUALIFY' ? 95.5 : 95.0;
+      const targetT = (aiStrategyMode === 'QUALIFY' || aiStrategyMode === 'CHALLENGE') ? 96.0 : 95.0;
       for (let ti = 0; ti < 4; ti++) {
         state.tireTemp[ti] += (targetT - state.tireTemp[ti]) * Math.min(1, dt * 1.8);
       }
@@ -17751,7 +17958,7 @@
             ? ' · TA (損耗無 8.0kg)'
             : ((aiStrategyMode === 'RACE' || (sessionState.mode === 'WEEKEND' && sessionState.phase === 'QUALI'))
               ? ` · FUEL ${(state.fuelKg || 0).toFixed(1)}kg${state.tireMgmtActive ? ' [MGMT]' : ''}`
-              : (aiStrategyMode === 'QUALIFY' ? ' · QUALI' : ' · LEARN'));
+              : (aiStrategyMode === 'CHALLENGE' ? ' · CHALLENGE' : (aiStrategyMode === 'QUALIFY' ? ' · QUALI' : ' · LEARN')));
           tyEl.textContent = `${_cInfo.short} ${_lifeStr}${avgT.toFixed(0)}°C ${avgT < 85 ? 'COLD' : (avgT <= 105 ? 'OPT' : 'HOT')}${fuelTag}`;
           if (typeof updateSessionHudReadout === 'function') updateSessionHudReadout();
           tyEl.style.color = avgT < 85 ? '#38bdf8' : (avgT <= 105 ? '#34d399' : '#fb7185');
