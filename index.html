@@ -4164,6 +4164,7 @@
             <button type="button" class="ts-chip" data-val="3">WIRE 隠線</button>
             <button type="button" class="ts-chip active" data-val="1">SHADED</button>
             <button type="button" class="ts-chip" data-val="4">リアル</button>
+            <button type="button" class="ts-chip" data-val="5">セルアニメ</button>
           </div>
           <div class="ts-chip-group">
             <button type="button" class="ts-chip active" id="tsBgmTog">BGM: ON</button>
@@ -4403,6 +4404,7 @@
               <button type="button" class="start-opt" data-val="1">SHADED</button>
               <button type="button" class="start-opt" data-val="2">HYBRID</button>
               <button type="button" class="start-opt" data-val="4">リアル</button>
+              <button type="button" class="start-opt" data-val="5">セルアニメ</button>
             </div>
           </div>
 
@@ -11174,20 +11176,22 @@
   }
 
   // ===== Render Mode & Time-of-Day Lighting Management =====
-  const RENDER_MODES = ['WIRE', 'SHADED', 'HYBRID', 'WIRE_HLR', 'REAL'];
+  const RENDER_MODES = ['WIRE', 'SHADED', 'HYBRID', 'WIRE_HLR', 'REAL', 'ANIME'];
   const RENDER_BTN_LABELS = {
     WIRE: 'WIRE',
     SHADED: 'SHADED',
     HYBRID: 'HYBRID',
     WIRE_HLR: 'WIRE 隠線',
-    REAL: 'リアル'
+    REAL: 'リアル',
+    ANIME: 'セルアニメ'
   };
   const RENDER_LABELS = {
     WIRE: 'WIREFRAME MODE',
     SHADED: 'FLAT POLYGON MODE',
     HYBRID: 'HYBRID WIRE + SOLID',
     WIRE_HLR: 'HIDDEN-LINE WIREFRAME (隠線消去)',
-    REAL: 'REAL MODE (POLYGON SHADE + PROCEDURAL NOISE)'
+    REAL: 'REAL MODE (POLYGON SHADE + PROCEDURAL NOISE)',
+    ANIME: 'CEL ANIME MODE (セル画アニメ)'
   };
 
   // ===== Procedural Noise Engine for REAL Mode (Seamless Tileable FBM Textures + Sky Dome) =====
@@ -11916,6 +11920,146 @@
     it.realMat = rm;
     return rm;
   }
+
+  // ===== Cel-Shaded Anime Rendering Engine (MeshToonMaterial + Hand-Painted Anime Sky + Ink Lines) =====
+  let _animeAssets = null;
+  function _makeToonGradientTex(stops) {
+    const data = new Uint8Array(stops.length * 4);
+    for (let i = 0; i < stops.length; i++) {
+      const v = stops[i];
+      data[i * 4] = v; data[i * 4 + 1] = v; data[i * 4 + 2] = v; data[i * 4 + 3] = 255;
+    }
+    const tex = new THREE.DataTexture(data, stops.length, 1, THREE.RGBAFormat);
+    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    return tex;
+  }
+  function _makeAnimeSkyTexture(tod) {
+    const w = 512, h = 256;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(w, h);
+    const d = img.data;
+    for (let y = 0; y < h; y++) {
+      const v = y / (h - 1);
+      const elev = Math.max(0, 1.0 - v * 2.0);
+      for (let x = 0; x < w; x++) {
+        const u = x / w;
+        const i = (y * w + x) * 4;
+        const c1 = _tileFbm(u, v * 1.35, 5, 4, 419);
+        const c2 = _tileFbm(u + 0.18, v * 2.1, 10, 3, 463);
+        const rawCloud = (c1 * 0.74 + c2 * 0.26) * Math.sin(Math.min(1, elev * 1.45) * Math.PI);
+        // Quantized 3-step hand-painted anime cumulonimbus cloud bands
+        const cloudBand = rawCloud > 0.44 ? 2 : (rawCloud > 0.34 ? 1 : 0);
+        let r, g, b;
+        if (tod === 'DAY') {
+          // Vivid cel-anime cobalt -> bright cyan sky gradient
+          r = 128 - elev * 112;
+          g = 216 - elev * 112;
+          b = 255 - elev * 12;
+          if (cloudBand === 2) { r = 255; g = 253; b = 247; }
+          else if (cloudBand === 1) { r = 186; g = 214; b = 242; }
+        } else if (tod === 'TWILIGHT') {
+          // Dramatic anime sunset: violet zenith -> coral magenta -> golden horizon
+          if (elev < 0.32) {
+            const k = elev / 0.32;
+            r = 255 - k * 15; g = 165 - k * 78; b = 78 + k * 54;
+          } else {
+            const k = (elev - 0.32) / 0.68;
+            r = 240 - k * 188; g = 87 - k * 52; b = 132 - k * 28;
+          }
+          if (cloudBand === 2) { r = 255; g = 212; b = 140; }
+          else if (cloudBand === 1) { r = 172; g = 84; b = 124; }
+        } else {
+          // Crisp anime midnight indigo sky with diamond stars
+          r = 18 - elev * 12;
+          g = 28 - elev * 16;
+          b = 68 - elev * 32;
+          if (cloudBand === 2) { r = 74; g = 98; b = 148; }
+          else if (cloudBand === 1) { r = 38; g = 52; b = 92; }
+          if (elev > 0.12 && _hash2(x, y, 911) > 0.9962) {
+            r = 235; g = 245; b = 255;
+          }
+        }
+        d[i]     = Math.max(0, Math.min(255, Math.round(r)));
+        d[i + 1] = Math.max(0, Math.min(255, Math.round(g)));
+        d[i + 2] = Math.max(0, Math.min(255, Math.round(b)));
+        d[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+    return tex;
+  }
+  function ensureAnimeModeAssets() {
+    if (_animeAssets) return _animeAssets;
+    const carGrad = _makeToonGradientTex([54, 134, 214, 255]);
+    const envGrad = _makeToonGradientTex([86, 176, 255]);
+    const skyTex = {
+      DAY: _makeAnimeSkyTexture('DAY'),
+      TWILIGHT: _makeAnimeSkyTexture('TWILIGHT'),
+      NIGHT: _makeAnimeSkyTexture('NIGHT')
+    };
+    _animeAssets = { carGrad, envGrad, skyTex };
+    return _animeAssets;
+  }
+  function getAnimeMaterialForItem(it) {
+    if (it.animeMat) return it.animeMat;
+    const aa = ensureAnimeModeAssets();
+    const ra = ensureRealModeAssets();
+    const sm = it.solidMat;
+    const isVeh = _isVehicleMesh(it.mesh);
+    const cat = _resolveSurfaceCategory(it);
+
+    // Boost color into clean, vibrant cel-animation palette
+    const col = sm.color.clone();
+    const hsl = {};
+    col.getHSL(hsl);
+    if (cat === 'ground' || cat === 'grass') {
+      col.setHSL(0.32, Math.min(0.72, Math.max(0.46, hsl.s * 1.25)), Math.min(0.44, Math.max(0.28, hsl.l * 1.15)));
+    } else if (cat === 'gravel') {
+      col.setHex(0xdcc292);
+    } else if (cat === 'asphalt') {
+      col.setHex(0x3a4352);
+    } else if (cat === 'runoff') {
+      col.setHex(0x4b5c70);
+    } else if (cat === 'foliage') {
+      col.setHSL(0.35, Math.min(0.76, hsl.s * 1.3), Math.min(0.42, hsl.l * 1.18));
+    } else if (isVeh) {
+      col.setHSL(hsl.h, Math.min(0.95, hsl.s * 1.22), Math.min(0.68, Math.max(0.14, hsl.l * 1.08)));
+    } else {
+      col.setHSL(hsl.h, Math.min(0.85, hsl.s * 1.18), Math.min(0.82, hsl.l * 1.06));
+    }
+
+    const tm = new THREE.MeshToonMaterial({
+      color: col,
+      gradientMap: isVeh ? aa.carGrad : aa.envGrad,
+      side: sm.side,
+      transparent: sm.transparent,
+      opacity: sm.opacity
+    });
+    if (sm.emissive) {
+      tm.emissive = sm.emissive.clone();
+      tm.emissiveIntensity = sm.emissiveIntensity || 0;
+    }
+    // Subtle crisp normal hint on track/barriers/kerbs without muddy noise
+    if (!isVeh && (cat === 'asphalt' || cat === 'gravel' || cat === 'kerb' || cat === 'guardrail' || cat === 'tyre_barrier')) {
+      const spec = _getSurfaceMapsAndScale(ra, cat);
+      if (cat !== 'ground') _ensureWorldPlanarUVs(it.mesh, spec.uvScale);
+      tm.normalMap = spec.normal;
+      tm.normalScale = new THREE.Vector2(spec.ns * 0.35, spec.ns * 0.35);
+    }
+    tm.needsUpdate = true;
+    it.animeMat = tm;
+    return tm;
+  }
+
   // ===== Global Soft Shadows & Multi-Layer Volumetric Lighting Engine =====
   let _volAssets = null;
   let _shadowsAssigned = false;
@@ -12204,18 +12348,23 @@
     const fogDensity = activeCourse === 'oval' ? 0.0019 : 0.00062;
 
     const bgPalette = {
-      DAY:      { WIRE: 0x070b12, WIRE_HLR: 0x070b12, SHADED: 0x0f172a, HYBRID: 0x0a1120, REAL: 0x7db7df },
-      TWILIGHT: { WIRE: 0x120a18, WIRE_HLR: 0x120a18, SHADED: 0x1e1328, HYBRID: 0x170e22, REAL: 0x523149 },
-      NIGHT:    { WIRE: 0x02040a, WIRE_HLR: 0x02040a, SHADED: 0x03060f, HYBRID: 0x02050c, REAL: 0x070d1d }
+      DAY:      { WIRE: 0x070b12, WIRE_HLR: 0x070b12, SHADED: 0x0f172a, HYBRID: 0x0a1120, REAL: 0x7db7df, ANIME: 0x62c2ff },
+      TWILIGHT: { WIRE: 0x120a18, WIRE_HLR: 0x120a18, SHADED: 0x1e1328, HYBRID: 0x170e22, REAL: 0x523149, ANIME: 0x9b4870 },
+      NIGHT:    { WIRE: 0x02040a, WIRE_HLR: 0x02040a, SHADED: 0x03060f, HYBRID: 0x02050c, REAL: 0x070d1d, ANIME: 0x121d3e }
     };
     const bgHex = bgPalette[tod][mode];
-    const fogMul = mode === 'REAL' ? 0.46 : (mode === 'SHADED' ? 0.72 : (mode === 'HYBRID' ? 0.88 : 1.0));
+    const fogMul = mode === 'ANIME' ? 0.36 : (mode === 'REAL' ? 0.46 : (mode === 'SHADED' ? 0.72 : (mode === 'HYBRID' ? 0.88 : 1.0)));
     scene.background = new THREE.Color(bgHex);
     scene.fog = new THREE.FogExp2(bgHex, fogDensity * fogMul * (tod === 'NIGHT' ? 1.25 : 1.0));
-    gridHelper.visible = (mode !== 'SHADED' && mode !== 'REAL');
-    if (mode === 'REAL') {
+    gridHelper.visible = (mode !== 'SHADED' && mode !== 'REAL' && mode !== 'ANIME');
+    if (mode === 'REAL' || mode === 'ANIME') {
       const ra = ensureRealModeAssets();
-      ra.skyMat.map = ra.skyTex[tod] || ra.skyTex.DAY;
+      if (mode === 'ANIME') {
+        const aa = ensureAnimeModeAssets();
+        ra.skyMat.map = aa.skyTex[tod] || aa.skyTex.DAY;
+      } else {
+        ra.skyMat.map = ra.skyTex[tod] || ra.skyTex.DAY;
+      }
       ra.skyMat.needsUpdate = true;
       ra.skyDome.visible = true;
     } else if (_realAssets && _realAssets.skyDome) {
@@ -12223,7 +12372,11 @@
     }
 
     if (tod === 'DAY') {
-      if (mode === 'REAL') {
+      if (mode === 'ANIME') {
+        hemiLight.color.setHex(0xd8f3ff); hemiLight.groundColor.setHex(0x3a4a68); hemiLight.intensity = 1.05;
+        dirLight.color.setHex(0xfffdf2); dirLight.intensity = 1.48; dirLight.position.set(380, 480, 260);
+        rimLight.color.setHex(0x93c5fd); rimLight.intensity = 0.52;
+      } else if (mode === 'REAL') {
         hemiLight.color.setHex(0xb8e2ff); hemiLight.groundColor.setHex(0x2b3e24); hemiLight.intensity = 1.02;
         dirLight.color.setHex(0xfff7e8); dirLight.intensity = 1.38; dirLight.position.set(380, 480, 260);
         rimLight.color.setHex(0x7dd3fc); rimLight.intensity = 0.35;
@@ -12355,12 +12508,37 @@
         if (it.hlrWire) it.hlrWire.visible = false;
       } else if (mode === 'REAL') {
         it.mesh.material = getRealMaterialForItem(it);
-        if (it.edgeLine) it.edgeLine.visible = false;
+        if (it.edgeLine) {
+          if (it._origEdgeColor !== undefined) {
+            it.edgeLine.material.color.setHex(it._origEdgeColor);
+            it.edgeLine.material.opacity = it._origEdgeOpacity;
+          }
+          it.edgeLine.visible = false;
+        }
+        if (it.hlrWire) it.hlrWire.visible = false;
+      } else if (mode === 'ANIME') {
+        it.mesh.material = getAnimeMaterialForItem(it);
+        if (it.edgeLine) {
+          if (it._origEdgeColor === undefined) {
+            it._origEdgeColor = it.edgeLine.material.color.getHex();
+            it._origEdgeOpacity = it.edgeLine.material.opacity;
+          }
+          // Crisp dark sumi-ink mechanical lines on vehicles & key structures
+          it.edgeLine.material.color.setHex(0x0b0f1a);
+          it.edgeLine.material.opacity = _isVehicleMesh(it.mesh) ? 0.85 : 0.52;
+          it.edgeLine.visible = true;
+        }
         if (it.hlrWire) it.hlrWire.visible = false;
       } else {
         _ensureShadedNormalMap(it);
         it.mesh.material = it.solidMat;
-        if (it.edgeLine) it.edgeLine.visible = true;
+        if (it.edgeLine) {
+          if (it._origEdgeColor !== undefined) {
+            it.edgeLine.material.color.setHex(it._origEdgeColor);
+            it.edgeLine.material.opacity = it._origEdgeOpacity;
+          }
+          it.edgeLine.visible = true;
+        }
         if (it.hlrWire) it.hlrWire.visible = false;
       }
     });
@@ -19928,7 +20106,10 @@
           uSaturation: { value: 1.09 },
           uVignette: { value: 0.18 },
           uBloomLift: { value: 0.05 },
-          uTime: { value: 0.0 }
+          uTime: { value: 0.0 },
+          uAnimeMode: { value: 0.0 },
+          uResolution: { value: new THREE.Vector2(1280, 720) },
+          uSpeedNorm: { value: 0.0 }
         },
         vertexShader: `
           varying vec2 vUv;
@@ -19953,6 +20134,9 @@
           uniform float uVignette;
           uniform float uBloomLift;
           uniform float uTime;
+          uniform float uAnimeMode;
+          uniform vec2 uResolution;
+          uniform float uSpeedNorm;
           varying vec2 vUv;
 
           float hash12(vec2 p) {
@@ -20050,7 +20234,55 @@
               }
             }
 
-            col = applyCinemaGrade(col, vUv);
+            if (uAnimeMode > 0.5) {
+              // Cel-Anime Post-Pass: Screen-space Sobel sumi-ink outlines + cel color boost + high-speed anime speed lines
+              vec2 texel = 1.0 / max(uResolution, vec2(320.0, 180.0));
+              vec3 tl = texture2D(tDiffuse, clamp(vUv + vec2(-texel.x,  texel.y), 0.001, 0.999)).rgb;
+              vec3 tc = texture2D(tDiffuse, clamp(vUv + vec2( 0.0,      texel.y), 0.001, 0.999)).rgb;
+              vec3 tr = texture2D(tDiffuse, clamp(vUv + vec2( texel.x,  texel.y), 0.001, 0.999)).rgb;
+              vec3 ml = texture2D(tDiffuse, clamp(vUv + vec2(-texel.x,  0.0    ), 0.001, 0.999)).rgb;
+              vec3 mr = texture2D(tDiffuse, clamp(vUv + vec2( texel.x,  0.0    ), 0.001, 0.999)).rgb;
+              vec3 bl = texture2D(tDiffuse, clamp(vUv + vec2(-texel.x, -texel.y), 0.001, 0.999)).rgb;
+              vec3 bc = texture2D(tDiffuse, clamp(vUv + vec2( 0.0,     -texel.y), 0.001, 0.999)).rgb;
+              vec3 br = texture2D(tDiffuse, clamp(vUv + vec2( texel.x, -texel.y), 0.001, 0.999)).rgb;
+
+              vec3 gx = -tl - 2.0 * ml - bl + tr + 2.0 * mr + br;
+              vec3 gy = -tl - 2.0 * tc - tr + bl + 2.0 * bc + br;
+              float edgeMag = length(gx) + length(gy);
+              float ink = smoothstep(0.24, 0.54, edgeMag);
+
+              // Vibrant cel-animation saturation & crisp cel shadow tint
+              float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+              col = mix(vec3(lum), col, 1.22);
+              vec3 celShadow = vec3(0.90, 0.94, 1.08);
+              vec3 celLit = vec3(1.04, 1.02, 0.97);
+              col *= mix(celShadow, celLit, smoothstep(0.22, 0.65, lum));
+
+              // Soft cel highlight pop
+              float hi = smoothstep(0.76, 0.96, lum);
+              col += col * hi * 0.08;
+
+              // Composite hand-drawn sumi-ink outline
+              col = mix(col, vec3(0.05, 0.06, 0.11), ink * 0.86);
+
+              // High-speed anime radial speed lines (スピード集中線) strictly in outer 15% corners above ~190 km/h
+              if (uSpeedNorm > 0.02) {
+                vec2 dCenter = vUv - vec2(0.5, 0.52);
+                float rDist = length(vec2(dCenter.x * clamp(uAspect, 0.7, 1.4), dCenter.y * 1.15));
+                float outerMask = smoothstep(0.46, 0.76, rDist);
+                if (outerMask > 0.005) {
+                  float ang = atan(dCenter.y, dCenter.x);
+                  float s1 = sin(ang * 44.0 + floor(uTime * 22.0) * 1.7);
+                  float s2 = sin(ang * 78.0 - floor(uTime * 28.0) * 2.3);
+                  float streak = smoothstep(0.78, 0.97, s1 * 0.55 + s2 * 0.45);
+                  float lineAlpha = streak * outerMask * uSpeedNorm * 0.42;
+                  col = mix(col, vec3(0.96, 0.98, 1.0), lineAlpha);
+                }
+              }
+              col = clamp(col, 0.0, 1.0);
+            } else {
+              col = applyCinemaGrade(col, vUv);
+            }
             gl_FragColor = vec4(col, 1.0);
           }
         `
@@ -20069,6 +20301,10 @@
     const isWireLike = (mode === 'WIRE' || mode === 'WIRE_HLR');
     const u = _glPostMat.uniforms;
     u.uTime.value = (state.simTimeMs || 0) * 0.001;
+    u.uResolution.value.set(_glBufSize.x || window.innerWidth, _glBufSize.y || window.innerHeight);
+    u.uAnimeMode.value = (mode === 'ANIME') ? 1.0 : 0.0;
+    const kmhNow = (state.speed || 0) * 3.6;
+    u.uSpeedNorm.value = (mode === 'ANIME') ? Math.max(0, Math.min(1, (kmhNow - 190) / 115)) : 0.0;
     if (isWireLike) {
       u.uCinemaStrength.value = 0.0;
       return;
@@ -20765,7 +21001,7 @@
       renderDriverGLShaderPass();
     } else {
       const _rmNow = RENDER_MODES[renderModeIdx];
-      if (_rmNow === 'REAL' || _rmNow === 'SHADED' || _rmNow === 'HYBRID') {
+      if (_rmNow === 'REAL' || _rmNow === 'SHADED' || _rmNow === 'HYBRID' || _rmNow === 'ANIME') {
         renderCinemaPostPass();
       } else {
         renderer.render(scene, camera);
