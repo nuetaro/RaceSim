@@ -5844,7 +5844,7 @@
     }
 
     mesh.material = wireMat;
-    renderItems.push({ mesh, wireMat, solidMat, edgeLine, alwaysEmissive: !!opts.alwaysEmissive, hideInWire: !!opts.hideInWire, isRoadSurface: !!opts.isRoadSurface, matKind: opts.matKind || null });
+    renderItems.push({ mesh, wireMat, solidMat, edgeLine, alwaysEmissive: !!opts.alwaysEmissive, hideInWire: !!opts.hideInWire, isRoadSurface: !!opts.isRoadSurface, matKind: opts.matKind || null, animeLayer: opts.animeLayer || null });
     return mesh;
   }
 
@@ -6738,7 +6738,7 @@
         g.setIndex(bk.idx);
         g.computeVertexNormals();
         const m = new THREE.Mesh(g);
-        registerMesh(m, wc, sc, opts || {});
+        registerMesh(m, wc, sc, Object.assign({ animeLayer: 'bg' }, opts || {}));
         suzukaGroup.add(m);
       };
       flushGs('seatV1',     0x38bdf8, 0x1e3a5f, { wireOpacity: 0.55, edges: false, roughness: 0.85 });
@@ -6900,15 +6900,15 @@
       // Sleek modern dark-glass & metallic exhibition hall (opened 2024 replacing Suzuka Racing Theater)
       const hall = new THREE.Mesh(new THREE.BoxGeometry(28, 11.5, 62));
       hall.position.y = 5.75;
-      registerMesh(hall, 0xf43f5e, 0x1e293b, { edgeColor: 0x94a3b8 });
+      registerMesh(hall, 0xf43f5e, 0x1e293b, { edgeColor: 0x94a3b8, animeLayer: 'bg' });
       gpGrp.add(hall);
       const canopy = new THREE.Mesh(new THREE.BoxGeometry(32, 1.2, 66));
       canopy.position.y = 11.9;
-      registerMesh(canopy, 0xe2e8f0, 0xf1f5f9, { edgeColor: 0xe2e8f0 });
+      registerMesh(canopy, 0xe2e8f0, 0xf1f5f9, { edgeColor: 0xe2e8f0, animeLayer: 'bg' });
       gpGrp.add(canopy);
       const glassBand = new THREE.Mesh(new THREE.BoxGeometry(28.4, 4.2, 54));
       glassBand.position.y = 4.6;
-      registerMesh(glassBand, 0x38bdf8, 0x0f172a, { edges: false, wireOpacity: 0.7 });
+      registerMesh(glassBand, 0x38bdf8, 0x0f172a, { edges: false, wireOpacity: 0.7, animeLayer: 'bg' });
       gpGrp.add(glassBand);
       const hrgBanner = new THREE.Mesh(
         new THREE.PlaneGeometry(36, 4.2),
@@ -6928,11 +6928,11 @@
       chGrp.rotation.y = Math.atan2(chS.tx, chS.tz);
       const chBody = new THREE.Mesh(new THREE.BoxGeometry(20, 9.2, 46));
       chBody.position.y = 4.6;
-      registerMesh(chBody, 0xe2e8f0, 0xdbeafe, { edgeColor: 0x38bdf8 });
+      registerMesh(chBody, 0xe2e8f0, 0xdbeafe, { edgeColor: 0x38bdf8, animeLayer: 'bg' });
       chGrp.add(chBody);
       const chGlass = new THREE.Mesh(new THREE.BoxGeometry(20.4, 3.0, 40));
       chGlass.position.y = 6.2;
-      registerMesh(chGlass, 0x38bdf8, 0x1e3a5f, { edges: false });
+      registerMesh(chGlass, 0x38bdf8, 0x1e3a5f, { edges: false, animeLayer: 'bg' });
       chGrp.add(chGlass);
       const chSign = new THREE.Mesh(
         new THREE.PlaneGeometry(24, 3.0),
@@ -6952,11 +6952,11 @@
       mcGrp.rotation.y = Math.atan2(mcS.tx, mcS.tz);
       const mcBody = new THREE.Mesh(new THREE.BoxGeometry(14, 5.4, 24));
       mcBody.position.y = 2.7;
-      registerMesh(mcBody, 0xf8fafc, 0xe2e8f0, { edgeColor: 0xf43f5e });
+      registerMesh(mcBody, 0xf8fafc, 0xe2e8f0, { edgeColor: 0xf43f5e, animeLayer: 'bg' });
       mcGrp.add(mcBody);
       const mcBand = new THREE.Mesh(new THREE.BoxGeometry(14.3, 0.9, 24.3));
       mcBand.position.y = 5.1;
-      registerMesh(mcBand, 0xef4444, 0xdc2626, { edges: false });
+      registerMesh(mcBand, 0xef4444, 0xdc2626, { edges: false, animeLayer: 'bg' });
       mcGrp.add(mcBand);
       suzukaGroup.add(mcGrp);
     }
@@ -7620,27 +7620,27 @@
         registerMesh(m, wc, sc, opts || {});
         suzukaGroup.add(m);
       };
-      flushEnv('trunk',        0x78350f, 0x451a03, { wireOpacity: 0.45, edges: false, roughness: 0.95 });
-      flushEnv('pineDark',     0x15803d, 0x14532d, { wireOpacity: 0.46, edges: false, roughness: 0.92 });
-      flushEnv('pineMid',      0x16a34a, 0x166534, { wireOpacity: 0.48, edges: false, roughness: 0.90 });
-      flushEnv('foliageLush',  0x22c55e, 0x15803d, { wireOpacity: 0.48, edges: false, roughness: 0.88 });
-      flushEnv('foliageBright',0x4ade80, 0x22c55e, { wireOpacity: 0.50, edges: false, roughness: 0.86 });
-      flushEnv('shrubGreen',   0x34d399, 0x16a34a, { wireOpacity: 0.52, edges: false, roughness: 0.88 });
+      flushEnv('trunk',        0x78350f, 0x451a03, { wireOpacity: 0.45, edges: false, roughness: 0.95, matKind: 'trunk', animeLayer: 'bg' });
+      flushEnv('pineDark',     0x15803d, 0x14532d, { wireOpacity: 0.46, edges: false, roughness: 0.92, matKind: 'foliage', animeLayer: 'bg' });
+      flushEnv('pineMid',      0x16a34a, 0x166534, { wireOpacity: 0.48, edges: false, roughness: 0.90, matKind: 'foliage', animeLayer: 'bg' });
+      flushEnv('foliageLush',  0x22c55e, 0x15803d, { wireOpacity: 0.48, edges: false, roughness: 0.88, matKind: 'foliage', animeLayer: 'bg' });
+      flushEnv('foliageBright',0x4ade80, 0x22c55e, { wireOpacity: 0.50, edges: false, roughness: 0.86, matKind: 'foliage', animeLayer: 'bg' });
+      flushEnv('shrubGreen',   0x34d399, 0x16a34a, { wireOpacity: 0.52, edges: false, roughness: 0.88, matKind: 'foliage', animeLayer: 'bg' });
       flushEnv('poleConcrete', 0x8a8f98, 0x6b7280, { wireOpacity: 0.64, edges: false, roughness: 0.88 });
       flushEnv('poleSteel',    0x808690, 0x4b5563, { wireOpacity: 0.66, edges: false, roughness: 0.55 });
-      flushEnv('towerSteel',   0x7a808a, 0x525866, { wireOpacity: 0.68, edges: false, roughness: 0.50 });
+      flushEnv('towerSteel',   0x7a808a, 0x525866, { wireOpacity: 0.68, edges: false, roughness: 0.50, animeLayer: 'bg' });
       flushEnv('fencePost',    0x737982, 0x4b5563, { wireOpacity: 0.58, edges: false, roughness: 0.60 });
-      flushEnv('insulator',    0x9ca3af, 0xd1d5db, { wireOpacity: 0.70, edges: false });
-      flushEnv('transformer',  0x6e747e, 0x374151, { wireOpacity: 0.68, edges: false });
+      flushEnv('insulator',    0x9ca3af, 0xd1d5db, { wireOpacity: 0.70, edges: false, animeLayer: 'bg' });
+      flushEnv('transformer',  0x6e747e, 0x374151, { wireOpacity: 0.68, edges: false, animeLayer: 'bg' });
       flushEnv('lampHousing',  0x808690, 0x1f2937, { wireOpacity: 0.70, edges: false });
       flushEnv('lampGlow',     0xfef08a, 0xfef9c3, { wireOpacity: 0.95, edges: false });
       flushEnv('marshalLED',   0x22c55e, 0x4ade80, { wireOpacity: 0.92, edges: false });
-      flushEnv('solarPanel',   0x38bdf8, 0x0c2448, { wireOpacity: 0.68, edges: false, roughness: 0.25, metalness: 0.45 });
-      flushEnv('bldgWall',     0xcbd5e1, 0x64748b, { wireOpacity: 0.54, edges: false, roughness: 0.82 });
-      flushEnv('bldgGlass',    0x38bdf8, 0x1e3a5f, { wireOpacity: 0.64, edges: false, roughness: 0.25 });
-      flushEnv('roofTeal',     0x2dd4bf, 0x0f766e, { wireOpacity: 0.62, edges: false, roughness: 0.65 });
-      flushEnv('roofWhite',    0xe2e8f0, 0xf1f5f9, { wireOpacity: 0.68, edges: false, roughness: 0.55 });
-      flushEnv('roofRed',      0xf43f5e, 0xbe123c, { wireOpacity: 0.68, edges: false, roughness: 0.60 });
+      flushEnv('solarPanel',   0x38bdf8, 0x0c2448, { wireOpacity: 0.68, edges: false, roughness: 0.25, metalness: 0.45, animeLayer: 'bg' });
+      flushEnv('bldgWall',     0xcbd5e1, 0x64748b, { wireOpacity: 0.54, edges: false, roughness: 0.82, animeLayer: 'bg' });
+      flushEnv('bldgGlass',    0x38bdf8, 0x1e3a5f, { wireOpacity: 0.64, edges: false, roughness: 0.25, animeLayer: 'bg' });
+      flushEnv('roofTeal',     0x2dd4bf, 0x0f766e, { wireOpacity: 0.62, edges: false, roughness: 0.65, animeLayer: 'bg' });
+      flushEnv('roofWhite',    0xe2e8f0, 0xf1f5f9, { wireOpacity: 0.68, edges: false, roughness: 0.55, animeLayer: 'bg' });
+      flushEnv('roofRed',      0xf43f5e, 0xbe123c, { wireOpacity: 0.68, edges: false, roughness: 0.60, animeLayer: 'bg' });
 
       // Overhead Power Lines & Catch-Fence Tension Cables (neutral gray wireframe)
       if (envWireLines.length > 0) {
@@ -11921,7 +11921,7 @@
     return rm;
   }
 
-  // ===== Cel-Shaded Anime Rendering Engine (MeshToonMaterial + Hand-Painted Anime Sky + Ink Lines) =====
+  // ===== Cel-Shaded Anime Rendering Engine (Cinematic High-Contrast Cel + Painterly Anime Background Art) =====
   let _animeAssets = null;
   function _makeToonGradientTex(stops) {
     const data = new Uint8Array(stops.length * 4);
@@ -11951,51 +11951,53 @@
         const i = (y * w + x) * 4;
         const c1 = _tileFbm(u, v * 1.35, 5, 4, 419);
         const c2 = _tileFbm(u + 0.18, v * 2.1, 10, 3, 463);
-        const rawCloud = (c1 * 0.74 + c2 * 0.26) * Math.sin(Math.min(1, elev * 1.45) * Math.PI);
-        // Painterly Overtake! / TROYCA sunlit clouds: soft translucent undersides + bright cream sunlit tops
-        const cloudSoft = Math.max(0, Math.min(1, (rawCloud - 0.31) / 0.18));
-        const cloudTop  = Math.max(0, Math.min(1, (rawCloud - 0.42) / 0.10));
-        const horizonGlow = Math.pow(Math.max(0, 1.0 - elev * 2.6), 2.0);
+        const rawCloud = (c1 * 0.72 + c2 * 0.28) * Math.sin(Math.min(1, elev * 1.42) * Math.PI);
+        // Dramatic high-contrast theatrical anime clouds (deep slate-blue undersides + crisp sunlit silver-ivory rims)
+        const cloudBody = Math.max(0, Math.min(1, (rawCloud - 0.30) / 0.16));
+        const cloudRim  = Math.max(0, Math.min(1, (rawCloud - 0.43) / 0.08));
+        const horizonGlow = Math.pow(Math.max(0, 1.0 - elev * 2.8), 2.2);
         let r, g, b;
         if (tod === 'DAY') {
-          // Luminous Overtake! Fuji/Suzuka daytime sky: clear cerulean zenith -> airy sunlit aqua horizon
-          r = 172 - elev * 134 + horizonGlow * 52;
-          g = 228 - elev * 98  + horizonGlow * 22;
-          b = 255 - elev * 10;
-          r = r + (206 - r) * cloudSoft * 0.72;
-          g = g + (226 - g) * cloudSoft * 0.72;
-          b = b + (248 - b) * cloudSoft * 0.72;
-          r = r + (255 - r) * cloudTop * 0.92;
-          g = g + (253 - g) * cloudTop * 0.92;
-          b = b + (246 - b) * cloudTop * 0.92;
+          // Deep cinematic ultramarine zenith -> crisp cerulean mid-sky -> moody sunlit horizon
+          r = 104 - elev * 88 + horizonGlow * 54;
+          g = 158 - elev * 102 + horizonGlow * 30;
+          b = 214 - elev * 64 + horizonGlow * 14;
+          // Deep cool cloud shadow underside
+          r = r + (108 - r) * cloudBody * 0.78;
+          g = g + (128 - g) * cloudBody * 0.78;
+          b = b + (166 - b) * cloudBody * 0.78;
+          // Bright crisp sunlit top edge
+          r = r + (242 - r) * cloudRim * 0.94;
+          g = g + (238 - g) * cloudRim * 0.94;
+          b = b + (228 - b) * cloudRim * 0.94;
         } else if (tod === 'TWILIGHT') {
-          // Luminous anime golden-hour sunset: clear violet -> soft rose -> warm amber horizon
-          if (elev < 0.34) {
-            const k = elev / 0.34;
-            r = 255 - k * 14; g = 186 - k * 82; b = 108 + k * 46;
+          // Deep dramatic dusk: dark indigo zenith -> burnt crimson -> amber-gold horizon
+          if (elev < 0.32) {
+            const k = elev / 0.32;
+            r = 224 - k * 28; g = 132 - k * 68; b = 72 + k * 34;
           } else {
-            const k = (elev - 0.34) / 0.66;
-            r = 241 - k * 176; g = 104 - k * 56; b = 154 - k * 24;
+            const k = (elev - 0.32) / 0.68;
+            r = 196 - k * 162; g = 64 - k * 46; b = 106 - k * 44;
           }
-          r = r + (196 - r) * cloudSoft * 0.65;
-          g = g + (116 - g) * cloudSoft * 0.65;
-          b = b + (148 - b) * cloudSoft * 0.65;
-          r = r + (255 - r) * cloudTop * 0.90;
-          g = g + (224 - g) * cloudTop * 0.90;
-          b = b + (168 - b) * cloudTop * 0.90;
+          r = r + (112 - r) * cloudBody * 0.75;
+          g = g + (58 - g) * cloudBody * 0.75;
+          b = b + (88 - b) * cloudBody * 0.75;
+          r = r + (246 - r) * cloudRim * 0.92;
+          g = g + (196 - g) * cloudRim * 0.92;
+          b = b + (134 - b) * cloudRim * 0.92;
         } else {
-          // Clear anime midnight indigo with luminous moonlight haze & crisp stars
-          r = 22 - elev * 14;
-          g = 34 - elev * 18;
-          b = 76 - elev * 34;
-          r = r + (58 - r) * cloudSoft * 0.65;
-          g = g + (76 - g) * cloudSoft * 0.65;
-          b = b + (118 - b) * cloudSoft * 0.65;
-          r = r + (108 - r) * cloudTop * 0.72;
-          g = g + (132 - g) * cloudTop * 0.72;
-          b = b + (176 - b) * cloudTop * 0.72;
-          if (elev > 0.12 && _hash2(x, y, 911) > 0.9962) {
-            r = 238; g = 247; b = 255;
+          // Deep theatrical midnight navy with crisp starlight
+          r = 10 - elev * 7;
+          g = 16 - elev * 10;
+          b = 44 - elev * 24;
+          r = r + (32 - r) * cloudBody * 0.70;
+          g = g + (44 - g) * cloudBody * 0.70;
+          b = b + (76 - b) * cloudBody * 0.70;
+          r = r + (84 - r) * cloudRim * 0.76;
+          g = g + (104 - g) * cloudRim * 0.76;
+          b = b + (146 - b) * cloudRim * 0.76;
+          if (elev > 0.12 && _hash2(x, y, 911) > 0.9960) {
+            r = 232; g = 244; b = 255;
           }
         }
         d[i]     = Math.max(0, Math.min(255, Math.round(r)));
@@ -12011,19 +12013,283 @@
     tex.needsUpdate = true;
     return tex;
   }
+
+  // Hand-Painted Detailed Anime Asphalt Road Texture + Normal Map (描き込み路面テクスチャ)
+  function _makeAnimeAsphaltTextures() {
+    const size = 512;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    const hBuf = new Float32Array(size * size);
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const idx = y * size + x;
+        const coarse = _tileFbm(u, v, 6, 4, 701);
+        const grain  = _tileFbm(u, v, 36, 3, 733);
+        const fine   = _hash2(x, y, 757);
+        // Longitudinal rubber racing-line wear & directional brush streaks
+        const groove = _tileFbm(u * 2.5, v * 0.35, 8, 3, 787);
+        const skid   = Math.pow(Math.max(0, _tileFbm(u * 3.0 + 0.17, v * 0.22, 6, 3, 811) - 0.36) / 0.64, 1.8);
+        // Hand-drawn tar micro-cracks & aggregate seams
+        const crackN = Math.abs(_tileFbm(u, v, 5, 4, 853) - 0.49);
+        const crack  = crackN < 0.011 ? (1.0 - crackN / 0.011) : 0.0;
+        const pebble = fine > 0.86 ? 0.14 : (fine < 0.12 ? -0.10 : 0.0);
+
+        // Rich illustrated slate-charcoal tarmac with strong tonal detail
+        let lum = 0.56 + (coarse - 0.5) * 0.22 + (grain - 0.5) * 0.20 + (groove - 0.5) * 0.14 + pebble;
+        lum -= skid * 0.22;
+        lum -= crack * 0.34;
+        lum = Math.max(0.16, Math.min(0.92, lum));
+
+        hBuf[idx] = Math.max(0, Math.min(1, 0.5 + (grain - 0.5) * 0.45 + pebble * 0.8 - crack * 0.42 + (groove - 0.5) * 0.18));
+        const p = idx * 4;
+        d[p]     = Math.round(lum * 168);
+        d[p + 1] = Math.round(lum * 176);
+        d[p + 2] = Math.round(lum * 194);
+        d[p + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    // Add crisp hand-drawn asphalt hairline cracks & brushed gravel specks on top
+    ctx.strokeStyle = 'rgba(20, 24, 34, 0.45)';
+    ctx.lineWidth = 1.2;
+    let seed = 1337;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    for (let k = 0; k < 14; k++) {
+      let cx = rnd() * size, cy = rnd() * size;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      for (let s = 0; s < 9; s++) {
+        cx += (rnd() - 0.5) * 34;
+        cy += (rnd() - 0.35) * 38;
+        ctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+    }
+    const map = new THREE.CanvasTexture(c);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
+    map.needsUpdate = true;
+
+    const normal = _makeNormalMapFromHeight(size, (u, v) => {
+      const ix = ((Math.floor(u * size) % size) + size) % size;
+      const iy = ((Math.floor(v * size) % size) + size) % size;
+      return hBuf[iy * size + ix];
+    }, 3.6);
+    return { map, normal };
+  }
+
+  // Hand-Painted Anime Background Art Foliage Texture + Normal Map (美術背景タッチの描き込み立木テクスチャ)
+  function _makeAnimeFoliageTextures() {
+    const size = 512;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    const hC = document.createElement('canvas');
+    hC.width = size; hC.height = size;
+    const hCtx = hC.getContext('2d');
+
+    // Deep canopy shadow base
+    ctx.fillStyle = '#183028';
+    ctx.fillRect(0, 0, size, size);
+    hCtx.fillStyle = '#242424';
+    hCtx.fillRect(0, 0, size, size);
+
+    let seed = 42071;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    // Seamless 3x3 wraparound painterly leaf-cluster dab helper
+    const drawDab = (cx, cy, rx, ry, rot, col, hCol) => {
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          const px = cx + ox * size, py = cy + oy * size;
+          if (px + rx < -16 || px - rx > size + 16 || py + ry < -16 || py - ry > size + 16) continue;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(rot);
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          hCtx.save();
+          hCtx.translate(px, py);
+          hCtx.rotate(rot);
+          hCtx.fillStyle = hCol;
+          hCtx.beginPath();
+          hCtx.ellipse(0, 0, rx * 0.92, ry * 0.92, 0, 0, Math.PI * 2);
+          hCtx.fill();
+          hCtx.restore();
+        }
+      }
+    };
+
+    // Layer 1: Deep Prussian-pine shadow leaf clusters
+    const shadowCols = ['#1b382d', '#1f4234', '#163129', '#214536'];
+    for (let i = 0; i < 420; i++) {
+      drawDab(rnd() * size, rnd() * size, 12 + rnd() * 20, 7 + rnd() * 11, (rnd() - 0.5) * Math.PI,
+        shadowCols[i % shadowCols.length], '#4c4c4c');
+    }
+    // Layer 2: Rich gouache mid-tone leaf strokes
+    const midCols = ['#2b5a3c', '#326642', '#28543a', '#3a7046', '#2f6140'];
+    for (let i = 0; i < 520; i++) {
+      drawDab(rnd() * size, rnd() * size, 9 + rnd() * 15, 5 + rnd() * 9, (rnd() - 0.5) * Math.PI,
+        midCols[i % midCols.length], '#868686');
+    }
+    // Layer 3: Sunlit upper foliage clusters (warm anime gouache emerald/olive)
+    const litCols = ['#4d8249', '#5a914f', '#467a47', '#679c54'];
+    for (let i = 0; i < 360; i++) {
+      drawDab(rnd() * size, rnd() * size, 6 + rnd() * 11, 3.5 + rnd() * 6.5, (rnd() - 0.5) * Math.PI,
+        litCols[i % litCols.length], '#c2c2c2');
+    }
+    // Layer 4: Crisp sunlit dappled leaf-tip speckles (木漏れ日の描き込み)
+    const tipCols = ['#84b560', '#9cc46c', '#74a658', '#b2d47c'];
+    for (let i = 0; i < 240; i++) {
+      drawDab(rnd() * size, rnd() * size, 3 + rnd() * 5.5, 2 + rnd() * 3.2, (rnd() - 0.5) * Math.PI,
+        tipCols[i % tipCols.length], '#f2f2f2');
+    }
+
+    const map = new THREE.CanvasTexture(c);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
+    map.needsUpdate = true;
+
+    const hData = hCtx.getImageData(0, 0, size, size).data;
+    const normal = _makeNormalMapFromHeight(size, (u, v) => {
+      const ix = ((Math.floor(u * size) % size) + size) % size;
+      const iy = ((Math.floor(v * size) % size) + size) % size;
+      return hData[(iy * size + ix) * 4] / 255;
+    }, 3.2);
+    return { map, normal };
+  }
+
+  // Hand-Painted Anime Bark Texture (立木の幹テクスチャ)
+  function _makeAnimeBarkTexture() {
+    const size = 256;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#3b2619';
+    ctx.fillRect(0, 0, size, size);
+    let seed = 8821;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const cols = ['#281810', '#4a3121', '#593d29', '#312015', '#6b4c35'];
+    for (let i = 0; i < 280; i++) {
+      const x = rnd() * size, y = rnd() * size;
+      const w = 2 + rnd() * 5, h = 18 + rnd() * 44;
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.fillRect(x, y, w, h);
+      if (y + h > size) ctx.fillRect(x, y - size, w, h);
+    }
+    const map = new THREE.CanvasTexture(c);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.needsUpdate = true;
+    return map;
+  }
+
+  // Hand-Painted Anime Background Art Building Gouache Texture (遠景建物の背景画テクスチャ)
+  function _makeAnimeBldgTexture() {
+    const size = 256;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    const d = img.data;
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const brush = _tileFbm(u * 0.6, v * 1.8, 6, 3, 919);
+        const streak = _tileFbm(u * 4.0, v * 0.5, 8, 2, 947);
+        const panel = (y % 64 < 3) ? -0.10 : ((x % 64 < 2) ? -0.05 : 0.0);
+        const val = Math.max(0.58, Math.min(0.98, 0.84 + (brush - 0.5) * 0.16 + (streak - 0.5) * 0.10 + panel));
+        const p = (y * size + x) * 4;
+        d[p]     = Math.round(val * 236);
+        d[p + 1] = Math.round(val * 241);
+        d[p + 2] = Math.round(val * 250);
+        d[p + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const map = new THREE.CanvasTexture(c);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.needsUpdate = true;
+    return map;
+  }
+
+  // Hand-Painted Anime Meadow / Grass Background Texture (芝生・丘の背景画テクスチャ)
+  function _makeAnimeGrassTexture() {
+    const size = 512;
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#2d4f32';
+    ctx.fillRect(0, 0, size, size);
+    let seed = 61903;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const cols = ['#234028', '#335936', '#3d693d', '#284a2d', '#4c7a44', '#5c8a4c'];
+    for (let i = 0; i < 1100; i++) {
+      const cx = rnd() * size, cy = rnd() * size;
+      const rx = 10 + rnd() * 26, ry = 3 + rnd() * 6;
+      const rot = -0.35 + (rnd() - 0.5) * 0.45;
+      const col = cols[i % cols.length];
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          const px = cx + ox * size, py = cy + oy * size;
+          if (px + rx < -12 || px - rx > size + 12 || py + ry < -12 || py - ry > size + 12) continue;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(rot);
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+    const map = new THREE.CanvasTexture(c);
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 4);
+    map.needsUpdate = true;
+    return map;
+  }
+
+  function _isAnimeBgArtItem(it, cat, isVeh) {
+    if (isVeh) return false;
+    if (it.isRoadSurface || cat === 'asphalt' || cat === 'runoff' || cat === 'kerb' || cat === 'gravel' || cat === 'guardrail' || cat === 'tyre_barrier') return false;
+    if (it.animeLayer === 'bg') return true;
+    return (cat === 'foliage' || cat === 'trunk' || cat === 'ground' || cat === 'grass' || cat === 'water');
+  }
+
   function ensureAnimeModeAssets() {
     if (_animeAssets) return _animeAssets;
-    // Luminous, transparent TROYCA / Overtake! cel-shading steps (never muddy/heavy black shadows)
-    const carGrad = _makeToonGradientTex([112, 168, 224, 255]);
-    const envGrad = _makeToonGradientTex([126, 194, 255]);
+    // High-contrast cinematic theatrical cel-shading steps (deep rich shadows + crisp lit planes)
+    const carGrad = _makeToonGradientTex([44, 112, 196, 255]);
+    const envGrad = _makeToonGradientTex([54, 148, 248]);
+    const asphalt = _makeAnimeAsphaltTextures();
+    const foliage = _makeAnimeFoliageTextures();
+    const barkTex = _makeAnimeBarkTexture();
+    const bldgTex = _makeAnimeBldgTexture();
+    const grassTex = _makeAnimeGrassTexture();
     const skyTex = {
       DAY: _makeAnimeSkyTexture('DAY'),
       TWILIGHT: _makeAnimeSkyTexture('TWILIGHT'),
       NIGHT: _makeAnimeSkyTexture('NIGHT')
     };
-    _animeAssets = { carGrad, envGrad, skyTex };
+    _animeAssets = {
+      carGrad, envGrad, skyTex,
+      asphaltTex: asphalt.map, asphaltNormalTex: asphalt.normal,
+      foliageTex: foliage.map, foliageNormalTex: foliage.normal,
+      barkTex, bldgTex, grassTex
+    };
     return _animeAssets;
   }
+
   function getAnimeMaterialForItem(it) {
     if (it.animeMat) return it.animeMat;
     const aa = ensureAnimeModeAssets();
@@ -12031,25 +12297,99 @@
     const sm = it.solidMat;
     const isVeh = _isVehicleMesh(it.mesh);
     const cat = _resolveSurfaceCategory(it);
+    const isBgArt = _isAnimeBgArtItem(it, cat, isVeh);
 
-    // Boost color into clean, vibrant cel-animation palette
+    // ===== LAYER A: Painterly Anime Background Art (立木・遠景建物・芝生・丘) =====
+    if (isBgArt) {
+      const col = sm.color.clone();
+      const hsl = {};
+      col.getHSL(hsl);
+      const bm = new THREE.MeshStandardMaterial({
+        color: col,
+        roughness: 0.90,
+        metalness: 0.02,
+        flatShading: false,
+        side: sm.side,
+        transparent: sm.transparent,
+        opacity: sm.opacity
+      });
+      if (cat === 'foliage') {
+        // Rich painterly forest foliage — tint slightly by tree species while letting detailed gouache texture shine
+        bm.color.setHSL(0.34 + (hsl.h - 0.34) * 0.35, Math.min(0.45, Math.max(0.18, hsl.s * 0.55)), Math.min(0.88, Math.max(0.58, hsl.l * 1.45)));
+        _ensureWorldPlanarUVs(it.mesh, 0.22);
+        _ensureUV2ForAO(it.mesh, 'height');
+        bm.map = aa.foliageTex;
+        bm.normalMap = aa.foliageNormalTex;
+        bm.normalScale = new THREE.Vector2(1.15, 1.15);
+        bm.aoMap = ra.groundContactAOTex;
+        bm.aoMapIntensity = 0.78;
+        bm.roughness = 0.93;
+      } else if (cat === 'trunk') {
+        bm.color.setHex(0xc8b4a4);
+        _ensureWorldPlanarUVs(it.mesh, 0.32);
+        _ensureUV2ForAO(it.mesh, 'height');
+        bm.map = aa.barkTex;
+        bm.normalMap = ra.organicNormalTex;
+        bm.normalScale = new THREE.Vector2(0.85, 0.85);
+        bm.aoMap = ra.groundContactAOTex;
+        bm.aoMapIntensity = 0.82;
+        bm.roughness = 0.95;
+      } else if (cat === 'ground' || cat === 'grass') {
+        bm.color.setHex(cat === 'ground' ? 0x8ea88c : 0xa4bf9e);
+        if (cat !== 'ground') _ensureWorldPlanarUVs(it.mesh, 0.055);
+        _ensureUV2ForAO(it.mesh, 'copy');
+        bm.map = aa.grassTex;
+        bm.normalMap = ra.grassNormalTex;
+        bm.normalScale = new THREE.Vector2(0.75, 0.75);
+        bm.aoMap = ra.surfaceCavityAOTex;
+        bm.aoMapIntensity = 0.65;
+        bm.roughness = 0.94;
+      } else if (cat === 'water') {
+        bm.color.setHex(0x284e6e);
+        _ensureWorldPlanarUVs(it.mesh, 0.035);
+        bm.normalMap = ra.waterNormalTex;
+        bm.normalScale = new THREE.Vector2(0.85, 0.85);
+        bm.roughness = 0.22;
+        bm.metalness = 0.42;
+      } else {
+        // Distant buildings, grandstands, towers: atmospheric painterly gouache matte finish
+        bm.color.setHSL(hsl.h, Math.min(0.46, hsl.s * 0.72), Math.min(0.76, Math.max(0.18, hsl.l * 0.92)));
+        bm.color.lerp(new THREE.Color(0x526582), 0.14); // subtle anime aerial perspective tint
+        _ensureWorldPlanarUVs(it.mesh, 0.075);
+        _ensureUV2ForAO(it.mesh, 'height');
+        bm.map = aa.bldgTex;
+        bm.normalMap = ra.concreteNormalTex;
+        bm.normalScale = new THREE.Vector2(0.42, 0.42);
+        bm.aoMap = ra.groundContactAOTex;
+        bm.aoMapIntensity = 0.72;
+        bm.roughness = sm.roughness < 0.35 ? 0.36 : 0.86;
+        bm.metalness = sm.metalness > 0.3 ? 0.28 : 0.04;
+      }
+      if (sm.emissive) {
+        bm.emissive = sm.emissive.clone();
+        bm.emissiveIntensity = sm.emissiveIntensity || 0;
+      }
+      bm.needsUpdate = true;
+      it.animeMat = bm;
+      return bm;
+    }
+
+    // ===== LAYER B: Crisp High-Contrast Cel Layer (自車・コース路面・近景オブジェクト) =====
     const col = sm.color.clone();
     const hsl = {};
     col.getHSL(hsl);
-    if (cat === 'ground' || cat === 'grass') {
-      col.setHSL(0.32, Math.min(0.72, Math.max(0.46, hsl.s * 1.25)), Math.min(0.44, Math.max(0.28, hsl.l * 1.15)));
+    if (cat === 'asphalt') {
+      // Let the detailed hand-painted anime tarmac texture drive the road detail
+      col.setHex(0xb8c0ce);
     } else if (cat === 'gravel') {
-      col.setHex(0xdcc292);
-    } else if (cat === 'asphalt') {
-      col.setHex(0x3a4352);
+      col.setHex(0xc4ab82);
     } else if (cat === 'runoff') {
-      col.setHex(0x4b5c70);
-    } else if (cat === 'foliage') {
-      col.setHSL(0.35, Math.min(0.76, hsl.s * 1.3), Math.min(0.42, hsl.l * 1.18));
+      col.setHex(0x4a5d70);
     } else if (isVeh) {
-      col.setHSL(hsl.h, Math.min(0.95, hsl.s * 1.22), Math.min(0.68, Math.max(0.14, hsl.l * 1.08)));
+      // Punchy, saturated cinematic cel paint on GT500 cars
+      col.setHSL(hsl.h, Math.min(0.96, hsl.s * 1.24), Math.min(0.62, Math.max(0.12, hsl.l * 0.96)));
     } else {
-      col.setHSL(hsl.h, Math.min(0.85, hsl.s * 1.18), Math.min(0.82, hsl.l * 1.06));
+      col.setHSL(hsl.h, Math.min(0.86, hsl.s * 1.15), Math.min(0.74, Math.max(0.14, hsl.l * 0.94)));
     }
 
     const tm = new THREE.MeshToonMaterial({
@@ -12063,12 +12403,23 @@
       tm.emissive = sm.emissive.clone();
       tm.emissiveIntensity = sm.emissiveIntensity || 0;
     }
-    // Subtle crisp normal hint on track/barriers/kerbs without muddy noise
-    if (!isVeh && (cat === 'asphalt' || cat === 'gravel' || cat === 'kerb' || cat === 'guardrail' || cat === 'tyre_barrier')) {
+    if (cat === 'asphalt') {
+      // Detailed hand-painted asphalt texture + crisp surface relief
+      _ensureWorldPlanarUVs(it.mesh, 0.095);
+      _ensureUV2ForAO(it.mesh, 'copy');
+      tm.map = aa.asphaltTex;
+      tm.normalMap = aa.asphaltNormalTex;
+      tm.normalScale = new THREE.Vector2(0.95, 0.95);
+      tm.aoMap = ra.surfaceCavityAOTex;
+      tm.aoMapIntensity = 0.58;
+    } else if (!isVeh && (cat === 'gravel' || cat === 'runoff' || cat === 'kerb' || cat === 'guardrail' || cat === 'tyre_barrier')) {
       const spec = _getSurfaceMapsAndScale(ra, cat);
-      if (cat !== 'ground') _ensureWorldPlanarUVs(it.mesh, spec.uvScale);
+      _ensureWorldPlanarUVs(it.mesh, spec.uvScale);
+      if (cat === 'gravel' || cat === 'kerb' || cat === 'guardrail' || cat === 'tyre_barrier') {
+        if (spec.map) tm.map = spec.map;
+      }
       tm.normalMap = spec.normal;
-      tm.normalScale = new THREE.Vector2(spec.ns * 0.35, spec.ns * 0.35);
+      tm.normalScale = new THREE.Vector2(spec.ns * 0.58, spec.ns * 0.58);
     }
     tm.needsUpdate = true;
     it.animeMat = tm;
@@ -12363,9 +12714,9 @@
     const fogDensity = activeCourse === 'oval' ? 0.0019 : 0.00062;
 
     const bgPalette = {
-      DAY:      { WIRE: 0x070b12, WIRE_HLR: 0x070b12, SHADED: 0x0f172a, HYBRID: 0x0a1120, REAL: 0x7db7df, ANIME: 0x62c2ff },
-      TWILIGHT: { WIRE: 0x120a18, WIRE_HLR: 0x120a18, SHADED: 0x1e1328, HYBRID: 0x170e22, REAL: 0x523149, ANIME: 0x9b4870 },
-      NIGHT:    { WIRE: 0x02040a, WIRE_HLR: 0x02040a, SHADED: 0x03060f, HYBRID: 0x02050c, REAL: 0x070d1d, ANIME: 0x121d3e }
+      DAY:      { WIRE: 0x070b12, WIRE_HLR: 0x070b12, SHADED: 0x0f172a, HYBRID: 0x0a1120, REAL: 0x7db7df, ANIME: 0x3b6ea5 },
+      TWILIGHT: { WIRE: 0x120a18, WIRE_HLR: 0x120a18, SHADED: 0x1e1328, HYBRID: 0x170e22, REAL: 0x523149, ANIME: 0x5a2846 },
+      NIGHT:    { WIRE: 0x02040a, WIRE_HLR: 0x02040a, SHADED: 0x03060f, HYBRID: 0x02050c, REAL: 0x070d1d, ANIME: 0x090f24 }
     };
     const bgHex = bgPalette[tod][mode];
     const fogMul = mode === 'ANIME' ? 0.36 : (mode === 'REAL' ? 0.46 : (mode === 'SHADED' ? 0.72 : (mode === 'HYBRID' ? 0.88 : 1.0)));
@@ -12388,9 +12739,10 @@
 
     if (tod === 'DAY') {
       if (mode === 'ANIME') {
-        hemiLight.color.setHex(0xd8f3ff); hemiLight.groundColor.setHex(0x3a4a68); hemiLight.intensity = 1.05;
-        dirLight.color.setHex(0xfffdf2); dirLight.intensity = 1.48; dirLight.position.set(380, 480, 260);
-        rimLight.color.setHex(0x93c5fd); rimLight.intensity = 0.52;
+        // Dramatic high-contrast theatrical anime lighting (deep shadow fill + strong key & rim light)
+        hemiLight.color.setHex(0x9bc4e8); hemiLight.groundColor.setHex(0x162038); hemiLight.intensity = 0.56;
+        dirLight.color.setHex(0xfff4df); dirLight.intensity = 1.38; dirLight.position.set(380, 480, 260);
+        rimLight.color.setHex(0x60a5fa); rimLight.intensity = 0.62;
       } else if (mode === 'REAL') {
         hemiLight.color.setHex(0xb8e2ff); hemiLight.groundColor.setHex(0x2b3e24); hemiLight.intensity = 1.02;
         dirLight.color.setHex(0xfff7e8); dirLight.intensity = 1.38; dirLight.position.set(380, 480, 260);
@@ -12402,14 +12754,16 @@
       }
       _sunDirNorm.set(380, 480, 260).normalize();
     } else if (tod === 'TWILIGHT') {
-      hemiLight.color.setHex(0xfda4af); hemiLight.groundColor.setHex(0x1e1b4b); hemiLight.intensity = 0.75;
-      dirLight.color.setHex(0xff8a3d); dirLight.intensity = 1.25; dirLight.position.set(-520, 125, 340);
-      rimLight.color.setHex(0x818cf8); rimLight.intensity = 0.65;
+      const isAn = (mode === 'ANIME');
+      hemiLight.color.setHex(isAn ? 0xd97798 : 0xfda4af); hemiLight.groundColor.setHex(0x141236); hemiLight.intensity = isAn ? 0.46 : 0.75;
+      dirLight.color.setHex(0xff8a3d); dirLight.intensity = isAn ? 1.38 : 1.25; dirLight.position.set(-520, 125, 340);
+      rimLight.color.setHex(0x818cf8); rimLight.intensity = isAn ? 0.76 : 0.65;
       _sunDirNorm.set(-520, 145, 340).normalize();
     } else {
-      hemiLight.color.setHex(0x334155); hemiLight.groundColor.setHex(0x020617); hemiLight.intensity = 0.35;
-      dirLight.color.setHex(0x64748b); dirLight.intensity = 0.38; dirLight.position.set(180, 320, -240);
-      rimLight.color.setHex(0x38bdf8); rimLight.intensity = 0.75;
+      const isAn = (mode === 'ANIME');
+      hemiLight.color.setHex(0x283652); hemiLight.groundColor.setHex(0x020617); hemiLight.intensity = isAn ? 0.24 : 0.35;
+      dirLight.color.setHex(0x64748b); dirLight.intensity = isAn ? 0.44 : 0.38; dirLight.position.set(180, 320, -240);
+      rimLight.color.setHex(0x38bdf8); rimLight.intensity = isAn ? 0.88 : 0.75;
       _sunDirNorm.set(180, 320, -240).normalize();
     }
 
@@ -12433,7 +12787,7 @@
       renderer.toneMappingExposure = 1.0;
     } else {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = (tod === 'NIGHT') ? 1.12 : (tod === 'TWILIGHT' ? 1.08 : (mode === 'REAL' ? 1.06 : 1.03));
+      renderer.toneMappingExposure = (mode === 'ANIME') ? ((tod === 'NIGHT') ? 0.94 : (tod === 'TWILIGHT' ? 0.88 : 0.84)) : ((tod === 'NIGHT') ? 1.12 : (tod === 'TWILIGHT' ? 1.08 : (mode === 'REAL' ? 1.06 : 1.03)));
     }
     if (!isWireLike || _realAssets) {
       const raPbr = ensureRealModeAssets();
@@ -12451,7 +12805,7 @@
       va.sunCorona.visible = showVol;
       va.volFloodGroup.visible = showVol && (tod === 'TWILIGHT' || tod === 'NIGHT');
       if (showVol) {
-        const isReal = (mode === 'REAL');
+        const isReal = (mode === 'REAL' || mode === 'ANIME');
         if (tod === 'DAY') {
           va.shaftMat.uniforms.uColor.value.setHex(0xfff4d6);
           va.shaftMat.uniforms.uIntensity.value = isReal ? 0.13 : 0.08;
@@ -12533,15 +12887,22 @@
         if (it.hlrWire) it.hlrWire.visible = false;
       } else if (mode === 'ANIME') {
         it.mesh.material = getAnimeMaterialForItem(it);
+        const _isVehA = _isVehicleMesh(it.mesh);
+        const _isBgA = _isAnimeBgArtItem(it, _resolveSurfaceCategory(it), _isVehA);
         if (it.edgeLine) {
           if (it._origEdgeColor === undefined) {
             it._origEdgeColor = it.edgeLine.material.color.getHex();
             it._origEdgeOpacity = it.edgeLine.material.opacity;
           }
-          // Delicate Overtake!-style fine colored-ink mechanical contour lines
-          it.edgeLine.material.color.setHex(0x1c2538);
-          it.edgeLine.material.opacity = _isVehicleMesh(it.mesh) ? 0.36 : 0.18;
-          it.edgeLine.visible = true;
+          if (_isBgA) {
+            // Background art (trees, distant buildings, grandstands): painterly touch, no hard ink lines
+            it.edgeLine.visible = false;
+          } else {
+            // Cel foreground (cars, close trackside objects): ultra-fine crisp dark-navy mechanical lines
+            it.edgeLine.material.color.setHex(0x121826);
+            it.edgeLine.material.opacity = _isVehA ? 0.46 : 0.22;
+            it.edgeLine.visible = true;
+          }
         }
         if (it.hlrWire) it.hlrWire.visible = false;
       } else {
@@ -20250,8 +20611,8 @@
             }
 
             if (uAnimeMode > 0.5) {
-              // Overtake! (TROYCA) Anime Touch:
-              // 1. Ultra-fine 0.55px sub-pixel Sobel ink lines (colored dark slate-navy, never chunky black)
+              // Cinematic High-Contrast Overtake! / Theatrical Anime Post-Pass:
+              // 1. Ultra-fine 0.55px sub-pixel Sobel ink lines (crisp on foreground cel layer, softened on distant sky/bg art)
               vec2 baseTexel = 1.0 / max(uResolution, vec2(320.0, 180.0));
               vec2 texel = baseTexel * 0.55;
               vec3 tl = texture2D(tDiffuse, clamp(vUv + vec2(-texel.x,  texel.y), 0.001, 0.999)).rgb;
@@ -20266,38 +20627,39 @@
               vec3 gx = -tl - 2.0 * ml - bl + tr + 2.0 * mr + br;
               vec3 gy = -tl - 2.0 * tc - tr + bl + 2.0 * bc + br;
               float edgeMag = length(gx) + length(gy);
-              float ink = smoothstep(0.36, 0.78, edgeMag);
+              float inkSkyFade = 1.0 - smoothstep(0.58, 0.88, vUv.y) * 0.60;
+              float ink = smoothstep(0.32, 0.72, edgeMag) * inkSkyFade;
 
-              // 2. Luminous, airy Overtake! color grading (cool transparent shadows + warm sunlit highlights)
+              // 2. Lower overall brightness + strong cinematic S-curve contrast & filmic split-tone
+              col *= 0.88;
+              vec3 sCurve = col * col * (3.0 - 2.0 * col);
+              col = mix(col, sCurve, 0.42);
               float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-              col = mix(vec3(lum), col, 1.16);
-              vec3 celShadow = vec3(0.91, 0.95, 1.07);
-              vec3 celLit = vec3(1.06, 1.03, 0.96);
-              col *= mix(celShadow, celLit, smoothstep(0.18, 0.72, lum));
-              // Subtle lifted shadow transparency (prevents heavy crushed blacks)
-              col = max(col, vec3(0.038, 0.046, 0.068));
+              col = mix(vec3(lum), col, 1.22);
+              // Deep cinematic navy-teal shadows vs warm sunlit highlights
+              vec3 celShadow = vec3(0.76, 0.84, 1.06);
+              vec3 celLit    = vec3(1.09, 1.02, 0.90);
+              col *= mix(celShadow, celLit, smoothstep(0.14, 0.68, lum));
+              col = max(col, vec3(0.012, 0.016, 0.028));
 
-              // 3. Composite ultra-fine colored-ink outline (tinted by local surface hue so it feels hand-inked)
-              vec3 inkCol = mix(vec3(0.11, 0.14, 0.22), col * 0.24, 0.35);
-              col = mix(col, inkCol, ink * 0.56);
+              // 3. Composite ultra-fine colored-ink outline
+              vec3 inkCol = mix(vec3(0.06, 0.08, 0.14), col * 0.18, 0.30);
+              col = mix(col, inkCol, ink * 0.62);
 
-              // 4. Signature TROYCA photography diffusion / sunlit highlight halation bloom
+              // 4. Controlled theatrical photography highlight halation bloom (only on bright speculars & sky rims)
               vec2 bStep = baseTexel * 2.6;
-              vec3 bAcc = vec3(0.0);
               vec3 sA = texture2D(tDiffuse, clamp(vUv + vec2( bStep.x,  bStep.y), 0.001, 0.999)).rgb;
               vec3 sB = texture2D(tDiffuse, clamp(vUv + vec2(-bStep.x,  bStep.y), 0.001, 0.999)).rgb;
               vec3 sC = texture2D(tDiffuse, clamp(vUv + vec2( bStep.x, -bStep.y), 0.001, 0.999)).rgb;
               vec3 sD = texture2D(tDiffuse, clamp(vUv + vec2(-bStep.x, -bStep.y), 0.001, 0.999)).rgb;
               vec3 bAvg = (sA + sB + sC + sD + col) * 0.2;
               float bLum = dot(bAvg, vec3(0.2126, 0.7152, 0.0722));
-              float halation = smoothstep(0.62, 0.98, bLum);
-              col += bAvg * halation * 0.22;
+              float halation = smoothstep(0.68, 0.99, bLum);
+              col += bAvg * halation * 0.24;
 
-              // 5. Delicate sunlit upper-sky atmospheric veil & soft camera-lens vignette
-              float topVeil = smoothstep(0.48, 1.0, vUv.y) * 0.065;
-              col = mix(col, vec3(0.95, 0.98, 1.0), topVeil);
+              // 5. Cinematic lens vignette for theatrical depth & dramatic framing
               vec2 vOff = vUv - 0.5;
-              col *= 1.0 - smoothstep(0.32, 0.98, dot(vOff, vOff) * 1.75) * 0.11;
+              col *= 1.0 - smoothstep(0.26, 0.96, dot(vOff, vOff) * 1.85) * 0.26;
 
               // 6. Refined ultra-thin anime speed lines strictly in outer 13% corners above ~215 km/h
               if (uSpeedNorm > 0.02) {
@@ -20309,8 +20671,8 @@
                   float s1 = sin(ang * 64.0 + floor(uTime * 24.0) * 1.7);
                   float s2 = sin(ang * 112.0 - floor(uTime * 30.0) * 2.3);
                   float streak = smoothstep(0.86, 0.985, s1 * 0.55 + s2 * 0.45);
-                  float lineAlpha = streak * outerMask * uSpeedNorm * 0.26;
-                  col = mix(col, vec3(0.98, 0.99, 1.0), lineAlpha);
+                  float lineAlpha = streak * outerMask * uSpeedNorm * 0.28;
+                  col = mix(col, vec3(0.95, 0.97, 1.0), lineAlpha);
                 }
               }
               col = clamp(col, 0.0, 1.0);
