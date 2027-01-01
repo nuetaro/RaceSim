@@ -4191,7 +4191,7 @@
     <canvas id="tsLogoIntroCanvas" aria-hidden="true"></canvas>
     <div id="tsWhiteFlash" aria-hidden="true"></div>
 
-    <div class="opening-movie-modal open boot-mode" id="openingMovieModal" role="dialog" aria-modal="true" aria-label="GT500 SUZUKA オープニングムービー">
+    <div class="opening-movie-modal" id="openingMovieModal" role="dialog" aria-modal="true" aria-label="GT500 SUZUKA オープニングムービー">
       <div class="opening-movie-shell">
         <div class="opening-movie-head">
           <div class="opening-movie-title">GT500 SUZUKA · OPENING MOVIE</div>
@@ -4201,7 +4201,7 @@
           </div>
         </div>
         <div class="opening-movie-video-wrap">
-          <video id="openingMoviePlayer" class="opening-movie-video" autoplay="autoplay" muted="muted" playsinline="playsinline" webkit-playsinline="webkit-playsinline" preload="auto" disableRemotePlayback>
+          <video id="openingMoviePlayer" class="opening-movie-video" muted="muted" playsinline="playsinline" webkit-playsinline="webkit-playsinline" preload="auto" disableRemotePlayback>
             <source src="./gt500_suzuka_opening_30s_neon.mp4" type="video/mp4">
           </video>
           <button type="button" class="opening-movie-unmute-pill" id="btnOpeningUnmutePill">🔊 タップして音声 ON（BGM 再生）</button>
@@ -4214,41 +4214,6 @@
         </div>
       </div>
     </div>
-    <script>
-      (function () {
-        var v = document.getElementById('openingMoviePlayer');
-        if (!v) return;
-        v.muted = true;
-        v.defaultMuted = true;
-        v.playsInline = true;
-        v.setAttribute('muted', '');
-        v.setAttribute('playsinline', '');
-        v.setAttribute('webkit-playsinline', '');
-        var tries = 0;
-        function kick() {
-          if (!v || !v.paused || window.__OP_BOOT_DONE__) return;
-          v.muted = true;
-          v.defaultMuted = true;
-          try {
-            var pr = v.play();
-            if (pr && typeof pr.catch === 'function') pr.catch(function () {});
-          } catch (_) {}
-        }
-        kick();
-        ['loadedmetadata', 'loadeddata', 'canplay', 'canplaythrough', 'suspend'].forEach(function (ev) {
-          v.addEventListener(ev, kick, { passive: true });
-        });
-        var iv = setInterval(function () {
-          tries++;
-          if (!v.paused || window.__OP_BOOT_DONE__ || tries > 20) {
-            clearInterval(iv);
-            return;
-          }
-          kick();
-        }, 250);
-      })();
-    </script>
-
     <div class="start-modal" id="startModal" role="dialog" aria-modal="true" aria-label="開始時設定">
       <div class="start-card">
         <div class="start-head">
@@ -10861,7 +10826,7 @@
 
     // Best-Lap Ghost playback — phase-locked to fixed-step simulation lap clock (zero wall-clock jitter!)
     if (bestLapTrace && bestLapTrace.length > 2) {
-      const curSimMs = Number.isFinite(state.lapSimTimeMs) ? state.lapSimTimeMs : (performance.now() - state.lapStartTime);
+      const curSimMs = Number.isFinite(state.lapSimTimeMs) ? state.lapSimTimeMs : 0;
       const prevSimMs = Number.isFinite(state.prevLapSimTimeMs) ? state.prevLapSimTimeMs : curSimMs;
       const lapElapsed = (curSimMs >= prevSimMs) ? (prevSimMs + (curSimMs - prevSimMs) * alpha) : curSimMs;
 
@@ -11481,12 +11446,13 @@
     pitJackLift: 0,
     pitWrenchStage: 0,
     lap: 1,
-    lapStartTime: performance.now(),
+    simTimeMs: 0,
+    lapStartTime: 0,
     lastLapMs: null,
     bestLapMs: null,
     lapHistory: [], // [{ lap, ms, best }]
     currentSector: 0,
-    sectorStartTime: performance.now(),
+    sectorStartTime: 0,
     sectorTimes: [null, null, null, null],
     bestSectorTimes: [null, null, null, null],
     speedTrapKmh: null,
@@ -11608,11 +11574,11 @@
     resetLearnTracker();
     wheelUnits.forEach((wu) => { wu.disp = 0; wu.vel = 0; });
     state.lap = 1;
-    state.lapStartTime = performance.now();
+    state.lapStartTime = state.simTimeMs;
     state.lastLapMs = null;
     state.lapHistory = [];
     state.currentSector = 0;
-    state.sectorStartTime = performance.now();
+    state.sectorStartTime = state.simTimeMs;
     state.sectorTimes = [null, null, null, null];
     state.speedTrapKmh = null;
     state.trapTriggeredThisLap = false;
@@ -16379,6 +16345,7 @@
     state.prevTime = state.time;
     state.prevLapSimTimeMs = state.lapSimTimeMs;
     state.time += dt;
+    state.simTimeMs += dt * 1000;
     state.lapSimTimeMs += dt * 1000;
     const len = getCourseLen();
     const trk = sampleTrack(state.s);
@@ -17127,7 +17094,7 @@
     }
 
     // Record Best-Lap Ghost Trace (~45ms simulation-time intervals for jitter-free phase-locked playback)
-    const nowPerf = performance.now();
+    const nowSim = state.simTimeMs;
     if (state.lapSimTimeMs - lastTraceRecordMs >= 45) {
       lastTraceRecordMs = state.lapSimTimeMs;
       currentLapTrace.push({ t: state.lapSimTimeMs, s: state.s, d: state.d, h: state.headingErr });
@@ -17139,7 +17106,7 @@
       const nowSecIdx = activeCourse === 'suzuka' ? getSuzukaSectorIndex(state.s) : getTestSectorIndex(state.s);
       const trapS = activeCourse === 'suzuka' ? SUZUKA_SPEED_TRAP_S : TEST_SPEED_TRAP_S;
       if (nowSecIdx > state.currentSector && nowSecIdx <= 3) {
-        const sTime = nowPerf - state.sectorStartTime;
+        const sTime = nowSim - state.sectorStartTime;
         if (sTime > 2000) {
           const prevIdx = state.currentSector;
           state.sectorTimes[prevIdx] = sTime;
@@ -17147,7 +17114,7 @@
             state.bestSectorTimes[prevIdx] = sTime;
           }
           state.currentSector = nowSecIdx;
-          state.sectorStartTime = nowPerf;
+          state.sectorStartTime = nowSim;
           updateSectorUI();
         }
       }
@@ -17189,16 +17156,16 @@
       ? (state.lastS < sfS && state.s >= sfS)
       : (state.lastS > len - 120 && state.s < 120);
     if (crossed) {
-      const elapsed = nowPerf - state.lapStartTime;
+      const elapsed = nowSim - state.lapStartTime;
       if (elapsed > 8000) {
         if (activeCourse === 'suzuka' || activeCourse === 'test') {
-          const s4Time = nowPerf - state.sectorStartTime;
+          const s4Time = nowSim - state.sectorStartTime;
           state.sectorTimes[3] = s4Time;
           if (state.bestSectorTimes[3] === null || s4Time < state.bestSectorTimes[3]) {
             state.bestSectorTimes[3] = s4Time;
           }
           state.currentSector = 0;
-          state.sectorStartTime = nowPerf;
+          state.sectorStartTime = nowSim;
           state.trapTriggeredThisLap = false;
           updateSectorUI();
         }
@@ -17240,7 +17207,7 @@
         }
         if (typeof onSessionLapCompleted === 'function') onSessionLapCompleted(elapsed);
         state.lap += 1;
-        state.lapStartTime = nowPerf;
+        state.lapStartTime = nowSim;
         state.lapSimTimeMs = 0;
         state.prevLapSimTimeMs = 0;
       }
@@ -18086,7 +18053,7 @@
       // Live update pit signboard text
       if (pitBoardEl) {
         document.getElementById('pbLap').textContent = `L${state.lap} · GT500`;
-        const showTime = state.lastLapMs !== null ? formatTime(state.lastLapMs) : formatTime(performance.now() - state.lapStartTime);
+        const showTime = state.lastLapMs !== null ? formatTime(state.lastLapMs) : formatTime(state.lapSimTimeMs);
         document.getElementById('pbTime').textContent = showTime;
         const msgEl = document.getElementById('pbMsg');
         if (state.pitRequested) {
@@ -18885,7 +18852,7 @@
     document.getElementById('rpmFill').style.width = rpmPct.toFixed(1) + '%';
     drawTachometer(state.rpm);
 
-    const curLapStr = formatTime(performance.now() - state.lapStartTime);
+    const curLapStr = formatTime(state.lapSimTimeMs);
     const bestLapStr = state.bestLapMs !== null ? formatTime(state.bestLapMs) : '--:--.--';
     const lastLapStr = state.lastLapMs !== null ? formatTime(state.lastLapMs) : '--:--.--';
     document.getElementById('lapTime').textContent = curLapStr;
@@ -18896,7 +18863,7 @@
     document.getElementById('lbBest').textContent = bestLapStr;
     if (activeCourse === 'suzuka' || activeCourse === 'test') {
       const actVal = document.getElementById('secVal' + state.currentSector);
-      if (actVal) actVal.textContent = ((performance.now() - state.sectorStartTime) / 1000).toFixed(1);
+      if (actVal) actVal.textContent = (Math.max(0, state.simTimeMs - state.sectorStartTime) / 1000).toFixed(1);
     }
     if (activeCourse === 'test') updateTestDiagUI();
 
@@ -19235,8 +19202,6 @@
     );
     if (modalPaused) {
       physAccum = 0;
-      state.lapStartTime += dt * 1000;
-      state.sectorStartTime += dt * 1000;
     } else {
       physAccum += dt;
       let subSteps = 0;
@@ -20264,10 +20229,37 @@
       }
     }
 
+    const ATTRACT_DELAY_MS = 10000;
+    let _attractTimerId = 0;
+    function clearAttractTimer() {
+      if (_attractTimerId) {
+        clearTimeout(_attractTimerId);
+        _attractTimerId = 0;
+      }
+    }
+    function scheduleAttractMovie(delayMs = ATTRACT_DELAY_MS) {
+      clearAttractTimer();
+      const ts = document.getElementById('titleScreen');
+      const sm = document.getElementById('startModal');
+      if (!ts || !ts.classList.contains('open')) return;
+      if (sm && sm.classList.contains('open')) return;
+      if (_opModal && _opModal.classList.contains('open')) return;
+      _attractTimerId = setTimeout(() => {
+        _attractTimerId = 0;
+        const tsNow = document.getElementById('titleScreen');
+        const smNow = document.getElementById('startModal');
+        if (!tsNow || !tsNow.classList.contains('open')) return;
+        if (smNow && smNow.classList.contains('open')) return;
+        openOpeningMovieModal(true);
+      }, delayMs);
+    }
+
     function openOpeningMovieModal(isBoot = false) {
       if (!_opModal || !_opPlayer) return;
+      clearAttractTimer();
       _opClosing = false;
       _opBootActive = !!isBoot;
+      window.__OP_BOOT_DONE__ = false;
       stopTitleLogoIntro(true);
       syncTitleBgVideo(false);
       if (_opFallback) _opFallback.classList.remove('show');
@@ -20276,7 +20268,9 @@
       _opModal.classList.add('open');
 
       if (_opBootActive) {
-        // Do NOT mutate controls/currentTime during boot so iOS Safari's native muted autoplay stays uninterrupted!
+        // Reset to start for each attract-mode playback cycle and start muted autoplay
+        try { _opPlayer.currentTime = 0; } catch (_) {}
+        _opPlayer.controls = false;
         ensureBootAutoplay();
       } else {
         _opPlayer.controls = true;
@@ -20315,6 +20309,7 @@
         if (ts && ts.classList.contains('open')) {
           syncTitleBgVideo(true);
           if (wasBoot) requestAnimationFrame(() => playTitleLogoIntro());
+          scheduleAttractMovie(ATTRACT_DELAY_MS);
         }
       };
 
@@ -20400,9 +20395,11 @@
       syncTitleScreenUI();
       syncTitleBgVideo(true);
       requestAnimationFrame(() => playTitleLogoIntro());
+      scheduleAttractMovie(ATTRACT_DELAY_MS);
     }
 
     function closeTitleScreen() {
+      clearAttractTimer();
       closeOpeningMovieModal(true);
       syncTitleBgVideo(false);
       stopTitleLogoIntro(true);
@@ -20429,6 +20426,7 @@
           syncStartupModalUI();
           syncTitleScreenUI();
           refreshStartLearnStatusBanner();
+          scheduleAttractMovie(ATTRACT_DELAY_MS);
         });
       });
     });
@@ -20460,7 +20458,11 @@
         stopTitleLogoIntro(true);
       }
     }, true);
-    requestAnimationFrame(() => openOpeningMovieModal(true));
+    requestAnimationFrame(() => {
+      syncTitleBgVideo(true);
+      playTitleLogoIntro();
+      scheduleAttractMovie(ATTRACT_DELAY_MS);
+    });
     // Apply saved render mode right away so the Title Screen 3D showcase matches user preference (default SHADED)
     if (typeof startState.render === 'number') {
       renderModeIdx = startState.render;
@@ -20591,7 +20593,7 @@
 
     const kmh = Math.round(state.speed * 3.6);
     const gearStr = kmh < 1 ? 'N' : `G${state.gear}`;
-    const lapMs = performance.now() - state.lapStartTime;
+    const lapMs = state.lapSimTimeMs;
     const lapStr = formatTime(lapMs);
     const slipDeg = (state.slipAngle * 180 / Math.PI).toFixed(1);
     const bBins = aiBrains[activeCourse] ? aiBrains[activeCourse].bins : [];
